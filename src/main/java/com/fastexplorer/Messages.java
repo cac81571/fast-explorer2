@@ -181,6 +181,7 @@ public final class Messages {
     public static final String SOURCE_SEARCH = "検索";
     public static final String SEARCH_FROM_CACHE = "キャッシュから表示";
     public static final String SEARCH_DONE = "完了";
+    public static final String SEARCH_TARGET = "対象";
 
     public static String items(int count, long millis, String source, String detail) {
         String line = count + " 項目 · " + millis + " ms · " + source;

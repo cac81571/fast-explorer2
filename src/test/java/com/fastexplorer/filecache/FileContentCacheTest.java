@@ -38,6 +38,9 @@ class FileContentCacheTest {
                 WindowsExplorer.openFolderCommand("\\\\server\\share\\docs"));
         assertEquals(List.of("explorer.exe", "/select,\\\\server\\share\\docs\\a.txt"),
                 WindowsExplorer.selectFileCommand("\\\\server\\share\\docs\\a.txt"));
+        assertEquals(List.of("explorer.exe", "/select,\\\\server\\share\\docs\\a.txt"),
+                WindowsExplorer.selectFileCommand("//server/share/docs/a.txt"));
+        assertEquals("d:\\data\\a.txt", WindowsExplorer.nativePath("d:/data/a.txt"));
     }
 
     @Test

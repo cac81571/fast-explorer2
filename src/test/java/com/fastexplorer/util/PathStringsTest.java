@@ -67,4 +67,15 @@ class PathStringsTest {
         assertEquals("\\\\server\\share\\a", PathStrings.toDisplayPath("//server/share/a", true));
         assertEquals("/tmp/a", PathStrings.toDisplayPath("/tmp/a", false));
     }
+
+    @Test
+    void fromCacheKeyUsesNativeSeparators() {
+        Path unc = PathStrings.fromCacheKey("//server/share/docs");
+        if (PathStrings.isWindows()) {
+            assertEquals(Path.of("\\\\server\\share\\docs"), unc);
+        } else {
+            assertEquals(Path.of("//server/share/docs"), unc);
+        }
+        assertEquals("a.txt", unc.resolve("a.txt").getFileName().toString());
+    }
 }

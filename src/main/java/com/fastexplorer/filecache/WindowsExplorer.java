@@ -15,11 +15,11 @@ public final class WindowsExplorer {
     }
 
     public static List<String> openFolderCommand(String path) {
-        return List.of("explorer.exe", path);
+        return List.of("explorer.exe", nativePath(path));
     }
 
     public static List<String> selectFileCommand(String path) {
-        return List.of("explorer.exe", "/select," + path);
+        return List.of("explorer.exe", "/select," + nativePath(path));
     }
 
     public static void openFolder(String path) throws IOException {
@@ -28,6 +28,17 @@ public final class WindowsExplorer {
 
     public static void selectFile(String path) throws IOException {
         launch(selectFileCommand(path));
+    }
+
+    /**
+     * {@code explorer /select} needs backslashes. Search hits are rebuilt from cache keys that
+     * use {@code /}, so normalize before building the command.
+     */
+    public static String nativePath(String path) {
+        if (path == null || path.isBlank()) {
+            return "";
+        }
+        return PathStrings.toDisplayPath(path.replace('\\', '/'), true);
     }
 
     private static void launch(List<String> command) throws IOException {

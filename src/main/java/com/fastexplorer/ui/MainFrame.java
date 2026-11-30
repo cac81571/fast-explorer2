@@ -195,7 +195,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         FavoritesPanel panel = new FavoritesPanel(
                 loaded, config.favoritesFile(), this::openFavorite, this::showBanner, inputHistory);
         panel.setCurrentPathSupplier(() -> controller.currentPath() == null ? null : controller.currentPath().toString());
-        panel.setOpenInExplorer(this::openFolderInExplorer);
+        panel.setOpenInExplorer(path -> openFolderInExplorer(PathStrings.parse(path, null)));
         panel.setIndexFolder(this::startIndex);
         if (loadError != null) {
             String message = loadError;
@@ -253,7 +253,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             if (tabs.getSelectedComponent() == indexPanel) {
                 refreshIndex();
             }
-            syncAddressForSelectedTab();
             refreshStatusForSelectedTab();
         });
         split.setRightComponent(tabs);
@@ -952,21 +951,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
     }
 
-    /** Address bar follows the selected search tab's root, or the browsed folder otherwise. */
-    private void syncAddressForSelectedTab() {
-        SearchResultTab selected = selectedSearchTab();
-        Path path = selected != null && selected.root() != null
-                ? selected.root()
-                : controller.currentPath();
-        if (path == null) {
-            return;
-        }
-        String display = path.toString();
-        setAddressDisplay(display);
-        setTitle(Messages.APP_NAME + " — " + display);
-        updateIndexCreatedLabel(path);
-    }
-
     private void forEachSearchTab(java.util.function.Consumer<SearchResultTab> action) {
         for (int i = 0; i < tabs.getTabCount(); i++) {
             SearchResultTab tab = SearchResultTab.fromComponent(tabs.getComponentAt(i));
@@ -1333,7 +1317,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             JMenuItem explorer = new JMenuItem(Messages.OPEN_IN_EXPLORER);
             explorer.setEnabled(windows);
             explorer.setToolTipText(windows ? null : Messages.TIP_EXPLORER_WINDOWS);
-            explorer.addActionListener(e -> openFolderInExplorer(row.path().toString()));
+            explorer.addActionListener(e -> openFolderInExplorer(row.path()));
             menu.add(explorer);
             JMenuItem index = new JMenuItem(Messages.INDEX_BUILD);
             index.addActionListener(e -> startIndex(row.path().toString()));
@@ -1343,7 +1327,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             JMenuItem reveal = new JMenuItem(Messages.REVEAL_IN_EXPLORER);
             reveal.setEnabled(windows);
             reveal.setToolTipText(windows ? null : Messages.TIP_EXPLORER_WINDOWS);
-            reveal.addActionListener(e -> revealFileInExplorer(row.path().toString()));
+            reveal.addActionListener(e -> revealFileInExplorer(row.path()));
             menu.add(reveal);
             JMenuItem original = new JMenuItem(Messages.OPEN_ORIGINAL);
             original.setToolTipText(Messages.TIP_OPEN_ORIGINAL);
@@ -1446,20 +1430,31 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         status.setText("入力履歴を消去しました");
     }
 
-    private void openFolderInExplorer(String path) {
+    private void openFolderInExplorer(Path path) {
+        if (path == null) {
+            return;
+        }
         fileIo.submit(() -> {
             try {
-                WindowsExplorer.openFolder(path);
+                WindowsExplorer.openFolder(ListedPaths.fullDisplay(path));
             } catch (IOException e) {
                 SwingUtilities.invokeLater(() -> showBanner(e.getMessage()));
             }
         });
     }
 
-    private void revealFileInExplorer(String path) {
+    private void revealFileInExplorer(Path path) {
+        if (path == null) {
+            return;
+        }
         fileIo.submit(() -> {
             try {
-                WindowsExplorer.selectFile(path);
+                String display = ListedPaths.fullDisplay(path);
+                if (!java.nio.file.Files.exists(path)) {
+                    SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_NOT_FOUND + ": " + display));
+                    return;
+                }
+                WindowsExplorer.selectFile(display);
             } catch (IOException e) {
                 SwingUtilities.invokeLater(() -> showBanner(e.getMessage()));
             }
@@ -1738,15 +1733,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
 
     @Override
     public void onLocation(String displayPath, boolean canBack, boolean canForward, boolean canUp) {
-        // Keep the search-target path visible while a search tab is selected.
-        if (selectedSearchTab() == null) {
-            setAddressDisplay(displayPath);
-            setTitle(Messages.APP_NAME + " — " + displayPath);
-            updateIndexCreatedLabel(controller.currentPath());
-        }
+        setAddressDisplay(displayPath);
         back.setEnabled(canBack);
         forward.setEnabled(canForward);
         up.setEnabled(canUp);
+        setTitle(Messages.APP_NAME + " — " + displayPath);
+        updateIndexCreatedLabel(controller.currentPath());
     }
 
     @Override
@@ -1790,8 +1782,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         searchMode = true;
         cancelSearch.setEnabled(true);
         clearBanner();
-        status.setText(Messages.SEARCHING);
-        syncAddressForSelectedTab();
+        status.setText(activeSearch.statusLine(config.settings().searchMaxResults()));
         if (!searchRenderTimer.isRunning()) {
             searchRenderTimer.start();
         }

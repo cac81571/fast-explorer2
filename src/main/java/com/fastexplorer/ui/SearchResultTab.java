@@ -183,6 +183,9 @@ public final class SearchResultTab {
         if (!filterText.isEmpty()) {
             detail += " · " + filterText;
         }
+        if (root != null) {
+            detail += " · " + Messages.SEARCH_TARGET + " " + root;
+        }
         String line = Messages.items(rowCount, elapsed, Messages.SOURCE_SEARCH, detail);
         if (finished && rowCount == 0) {
             line += " · " + Messages.NO_HITS;

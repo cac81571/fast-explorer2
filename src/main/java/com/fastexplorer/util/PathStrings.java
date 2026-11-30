@@ -68,8 +68,20 @@ public final class PathStrings {
         return s;
     }
 
+    /**
+     * Rebuilds a {@link Path} from a cache key. On Windows the key uses forward slashes and is
+     * lower-cased; this converts to a native path so explorer /select and File APIs see
+     * backslashes. A drive root like "d:" becomes "d:\\".
+     */
     public static Path fromCacheKey(String cacheKey) {
-        return Path.of(cacheKey);
+        if (cacheKey == null || cacheKey.isBlank()) {
+            throw new IllegalArgumentException("empty cache key");
+        }
+        String display = toDisplayPath(cacheKey);
+        if (isWindows() && display.length() == 2 && display.charAt(1) == ':') {
+            display = display + "\\";
+        }
+        return Path.of(display);
     }
 
     public static String toDisplayPath(String cacheKey) {
@@ -77,6 +89,9 @@ public final class PathStrings {
     }
 
     public static String toDisplayPath(String cacheKey, boolean windows) {
+        if (cacheKey == null) {
+            return "";
+        }
         if (windows) {
             return cacheKey.replace('/', '\\');
         }
