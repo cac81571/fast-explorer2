@@ -78,12 +78,24 @@ class SearchServiceTest {
     }
 
     @Test
-    void staleDirectoryIsRelistedAndReplacesHits() {
+    void withIndexStaleDirectoryIsNotRelisted() {
+        Path root = temp.resolve("root");
+        cache.replace(PathStrings.cacheKey(root), List.of(file("hit-old.txt")), 1, true);
+        Recording listener = new Recording();
+        service().search(root, "hit", () -> false, listener, ExtensionFilter.all(), true, true);
+        assertTrue(listener.cacheNames.contains("hit-old.txt"));
+        assertTrue(listener.updatedNames.isEmpty());
+        assertTrue(listed.isEmpty());
+        assertTrue(listener.finished);
+    }
+
+    @Test
+    void withoutIndexStaleDirectoryIsRelisted() {
         Path root = temp.resolve("root");
         cache.replace(PathStrings.cacheKey(root), List.of(file("hit-old.txt"), dir("gone")), 1, true);
         Recording listener = new Recording();
-        service().search(root, "hit", () -> false, listener);
-        assertTrue(listener.cacheNames.contains("hit-old.txt"));
+        service().search(root, "hit", () -> false, listener, ExtensionFilter.all(), true, false);
+        assertTrue(listener.cacheNames.isEmpty());
         assertTrue(listener.updatedNames.contains("hit-new.txt"));
         assertTrue(listed.contains(root));
     }

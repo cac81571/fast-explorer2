@@ -19,7 +19,7 @@ public final class Messages {
     public static final String SEARCH_SUBFOLDERS = "サブフォルダを検索する";
     public static final String TIP_SEARCH_SUBFOLDERS = "オフにすると、いまのフォルダだけを検索します";
     public static final String SEARCH_USE_INDEX = "インデックスを使う";
-    public static final String TIP_SEARCH_USE_INDEX = "オフにすると、インデックスを使わずファイルシステムだけを検索します";
+    public static final String TIP_SEARCH_USE_INDEX = "オンのとき、インデックス（一覧キャッシュ）を TTL に関係なく使います。オフだと毎回ファイルシステムを歩きます";
     public static final String INDEX_CREATED_PREFIX = "インデックス作成: ";
     public static final String INDEX_NONE = "インデックスなし";
     public static final String CANCEL = "中止";

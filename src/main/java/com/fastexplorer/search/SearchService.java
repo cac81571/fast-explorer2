@@ -1,6 +1,5 @@
 package com.fastexplorer.search;
 
-import com.fastexplorer.cache.CacheDecision;
 import com.fastexplorer.cache.ListingCache;
 import com.fastexplorer.config.ExplorerSettings;
 import com.fastexplorer.fs.DirectoryLister;
@@ -277,12 +276,11 @@ public final class SearchService {
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "cache read failed during search", e);
             }
-        }
-        CacheDecision decision = useIndex
-                ? CacheDecision.decide(snapshot, System.currentTimeMillis(), settings.ttlMillis())
-                : CacheDecision.MISS;
-        if (decision == CacheDecision.FRESH && snapshot != null) {
-            return Visit.fresh(snapshot.entries());
+            // "Use index" means trust any complete cached listing, ignoring browse TTL.
+            // Otherwise a 2-minute TTL makes every search re-walk the filesystem.
+            if (snapshot != null && snapshot.complete()) {
+                return Visit.fresh(snapshot.entries());
+            }
         }
         try {
             long deadline = System.currentTimeMillis() + settings.timeoutMillis();
@@ -305,9 +303,6 @@ public final class SearchService {
                 return Visit.stopped();
             }
             LOG.log(Level.FINE, "skip directory during search: " + dir, e);
-            if (decision == CacheDecision.STALE && snapshot != null) {
-                return Visit.fresh(snapshot.entries());
-            }
             return Visit.unreadable();
         }
     }
