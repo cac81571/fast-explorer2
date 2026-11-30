@@ -26,4 +26,23 @@ public final class SearchTriggers {
         }
         return "comboBoxEdited".equals(event.getActionCommand());
     }
+
+    /**
+     * Address bar should navigate only on Enter or a history-dropdown pick — not when focus
+     * moves to another tab (that also fires combo action events and would force the list tab).
+     */
+    public static boolean addressShouldNavigate(
+            ActionEvent event,
+            boolean adjusting,
+            boolean enterKey,
+            boolean popupCommit
+    ) {
+        if (event == null || adjusting) {
+            return false;
+        }
+        if (enterKey && "comboBoxEdited".equals(event.getActionCommand())) {
+            return true;
+        }
+        return popupCommit && "comboBoxChanged".equals(event.getActionCommand());
+    }
 }

@@ -31,6 +31,8 @@ public final class HistoryField extends JComboBox<String> {
     private boolean completeAfterTyping;
     /** Set on Enter so Tab / focus-loss commits do not look like an Enter search. */
     private boolean enterCommit;
+    /** Set when the dropdown closes after a selection (not on focus-loss alone). */
+    private boolean popupCommit;
     private List<String> history = List.of();
     private Consumer<String> onDelete = value -> {
     };
@@ -88,10 +90,14 @@ public final class HistoryField extends JComboBox<String> {
 
             @Override
             public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
+                // Selection commits fire ActionEvent after the popup closes.
+                popupCommit = true;
+                SwingUtilities.invokeLater(() -> popupCommit = false);
             }
 
             @Override
             public void popupMenuCanceled(PopupMenuEvent event) {
+                popupCommit = false;
             }
         });
     }
@@ -155,6 +161,13 @@ public final class HistoryField extends JComboBox<String> {
     public boolean consumeEnterCommit() {
         boolean value = enterCommit;
         enterCommit = false;
+        return value;
+    }
+
+    /** True when the dropdown just closed (history pick); clears the flag. */
+    public boolean consumePopupCommit() {
+        boolean value = popupCommit;
+        popupCommit = false;
         return value;
     }
 

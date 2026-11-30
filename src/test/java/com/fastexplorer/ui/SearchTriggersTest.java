@@ -29,4 +29,15 @@ class SearchTriggersTest {
         assertFalse(SearchTriggers.enterInClosedField(edited, true, false, true));
         assertFalse(SearchTriggers.enterInClosedField(null, false, false, true));
     }
+
+    @Test
+    void addressNavigatesOnEnterOrHistoryPickOnly() {
+        ActionEvent edited = new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "comboBoxEdited");
+        ActionEvent changed = new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "comboBoxChanged");
+        assertTrue(SearchTriggers.addressShouldNavigate(edited, false, true, false));
+        assertTrue(SearchTriggers.addressShouldNavigate(changed, false, false, true));
+        assertFalse(SearchTriggers.addressShouldNavigate(edited, false, false, false));
+        assertFalse(SearchTriggers.addressShouldNavigate(changed, false, false, false));
+        assertFalse(SearchTriggers.addressShouldNavigate(changed, true, false, true));
+    }
 }

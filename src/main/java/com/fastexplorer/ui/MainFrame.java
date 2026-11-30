@@ -392,7 +392,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         address.setHistory(inputHistory.list(InputHistory.Bucket.PATH));
         address.setOnDelete(value -> deleteHistory(InputHistory.Bucket.PATH, value, address));
         address.addActionListener(e -> {
-            if (!suppressAddressNavigate && !address.isAdjusting() && !address.isPopupVisible()) {
+            if (suppressAddressNavigate) {
+                return;
+            }
+            // Tab clicks / focus loss must not navigate — that reopens the folder and forces the list tab.
+            if (SearchTriggers.addressShouldNavigate(
+                    e, address.isAdjusting(), address.consumeEnterCommit(), address.consumePopupCommit())) {
                 goAddress();
             }
         });
@@ -707,6 +712,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         String text = address.getText();
         try {
             Path parsed = PathStrings.parse(text, controller.currentPath());
+            Path current = controller.currentPath();
+            // Re-opening the same folder calls onLoadStarted → showListTab and steals search/index tabs.
+            // Use the Refresh button to reload.
+            if (current != null && PathStrings.cacheKey(current).equals(PathStrings.cacheKey(parsed))) {
+                return;
+            }
             controller.open(parsed, true, false);
             table.requestFocusInWindow();
         } catch (IllegalArgumentException e) {
