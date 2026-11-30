@@ -1461,11 +1461,20 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         fileIo.submit(() -> {
             try {
                 String display = ListedPaths.fullDisplay(path);
-                if (!java.nio.file.Files.exists(path)) {
-                    SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_NOT_FOUND + ": " + display));
+                // Prefer the absolute display path (backslash UNC). Search rows rebuild Path from
+                // lowercased cache keys; File/Desktop APIs accept that form on Windows SMB.
+                if (java.nio.file.Files.isRegularFile(path) || java.nio.file.Files.exists(path)) {
+                    WindowsExplorer.selectFile(display);
                     return;
                 }
-                WindowsExplorer.selectFile(display);
+                Path parent = path.getParent();
+                if (parent != null) {
+                    WindowsExplorer.openFolder(ListedPaths.fullDisplay(parent));
+                    SwingUtilities.invokeLater(() ->
+                            showBanner(Messages.ERR_NOT_FOUND + ": " + display));
+                    return;
+                }
+                SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_NOT_FOUND + ": " + display));
             } catch (IOException e) {
                 SwingUtilities.invokeLater(() -> showBanner(e.getMessage()));
             }

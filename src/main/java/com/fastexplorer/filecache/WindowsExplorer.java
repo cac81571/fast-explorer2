@@ -2,6 +2,8 @@ package com.fastexplorer.filecache;
 
 import com.fastexplorer.util.PathStrings;
 
+import java.awt.Desktop;
+import java.io.File;
 import java.io.IOException;
 import java.util.List;
 
@@ -18,8 +20,13 @@ public final class WindowsExplorer {
         return List.of("explorer.exe", nativePath(path));
     }
 
+    /**
+     * {@code /select,} and the path must be separate ProcessBuilder arguments.
+     * A single {@code /select,C:\path with spaces} argument fails; so does combining
+     * {@code /select,} with a UNC path for some Windows / Java combinations.
+     */
     public static List<String> selectFileCommand(String path) {
-        return List.of("explorer.exe", "/select," + nativePath(path));
+        return List.of("explorer.exe", "/select,", nativePath(path));
     }
 
     public static void openFolder(String path) throws IOException {
@@ -27,7 +34,15 @@ public final class WindowsExplorer {
     }
 
     public static void selectFile(String path) throws IOException {
-        launch(selectFileCommand(path));
+        if (!available()) {
+            throw new IOException("エクスプローラーは Windows でのみ使えます");
+        }
+        String native = nativePath(path);
+        File file = new File(native);
+        if (browseFileDirectory(file)) {
+            return;
+        }
+        launch(selectFileCommand(native));
     }
 
     /**
@@ -39,6 +54,22 @@ public final class WindowsExplorer {
             return "";
         }
         return PathStrings.toDisplayPath(path.replace('\\', '/'), true);
+    }
+
+    private static boolean browseFileDirectory(File file) {
+        if (!Desktop.isDesktopSupported()) {
+            return false;
+        }
+        Desktop desktop = Desktop.getDesktop();
+        if (!desktop.isSupported(Desktop.Action.BROWSE_FILE_DIR)) {
+            return false;
+        }
+        try {
+            desktop.browseFileDirectory(file);
+            return true;
+        } catch (UnsupportedOperationException | IllegalArgumentException | SecurityException e) {
+            return false;
+        }
     }
 
     private static void launch(List<String> command) throws IOException {
