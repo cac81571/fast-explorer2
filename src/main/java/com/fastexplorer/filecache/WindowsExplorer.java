@@ -37,12 +37,12 @@ public final class WindowsExplorer {
         if (!available()) {
             throw new IOException("エクスプローラーは Windows でのみ使えます");
         }
-        String native = nativePath(path);
-        File file = new File(native);
+        String winPath = nativePath(path);
+        File file = new File(winPath);
         if (browseFileDirectory(file)) {
             return;
         }
-        launch(selectFileCommand(native));
+        launch(selectFileCommand(winPath));
     }
 
     /**
