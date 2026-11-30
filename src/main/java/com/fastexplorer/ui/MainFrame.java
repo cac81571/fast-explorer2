@@ -133,6 +133,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private boolean captureScheduled;
     private boolean screenshotSearchStarted;
     private boolean suppressExtensionEvents;
+    /** True while the address bar is updated by the UI (tab sync / location), not by the user. */
+    private boolean suppressAddressNavigate;
     private boolean openingInitial;
     private final InputHistory inputHistory;
     private final FileContentCache fileCache;
@@ -391,7 +393,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         address.setHistory(inputHistory.list(InputHistory.Bucket.PATH));
         address.setOnDelete(value -> deleteHistory(InputHistory.Bucket.PATH, value, address));
         address.addActionListener(e -> {
-            if (!address.isAdjusting() && !address.isPopupVisible()) {
+            if (!suppressAddressNavigate && !address.isAdjusting() && !address.isPopupVisible()) {
                 goAddress();
             }
         });
@@ -700,6 +702,9 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     }
 
     private void goAddress() {
+        if (suppressAddressNavigate) {
+            return;
+        }
         String text = address.getText();
         try {
             Path parsed = PathStrings.parse(text, controller.currentPath());
@@ -708,6 +713,20 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         } catch (IllegalArgumentException e) {
             showBanner(text.isBlank() ? Messages.ERR_EMPTY_PATH : Messages.ERR_BAD_PATH);
         }
+    }
+
+    private void setAddressDisplay(String displayPath) {
+        if (displayPath == null) {
+            return;
+        }
+        if (Objects.equals(address.getText(), displayPath)) {
+            return;
+        }
+        // Combo action events may fire after setText returns; keep the guard until the next EDT turn.
+        suppressAddressNavigate = true;
+        address.setText(displayPath);
+        address.setCaretPosition(displayPath.length());
+        SwingUtilities.invokeLater(() -> suppressAddressNavigate = false);
     }
 
     private void openSelected(JTable source) {
@@ -943,10 +962,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             return;
         }
         String display = path.toString();
-        if (!Objects.equals(address.getText(), display)) {
-            address.setText(display);
-            address.setCaretPosition(display.length());
-        }
+        setAddressDisplay(display);
         setTitle(Messages.APP_NAME + " — " + display);
         updateIndexCreatedLabel(path);
     }
@@ -1722,15 +1738,15 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
 
     @Override
     public void onLocation(String displayPath, boolean canBack, boolean canForward, boolean canUp) {
-        if (!Objects.equals(address.getText(), displayPath)) {
-            address.setText(displayPath);
-            address.setCaretPosition(address.getText().length());
+        // Keep the search-target path visible while a search tab is selected.
+        if (selectedSearchTab() == null) {
+            setAddressDisplay(displayPath);
+            setTitle(Messages.APP_NAME + " — " + displayPath);
+            updateIndexCreatedLabel(controller.currentPath());
         }
         back.setEnabled(canBack);
         forward.setEnabled(canForward);
         up.setEnabled(canUp);
-        setTitle(Messages.APP_NAME + " — " + displayPath);
-        updateIndexCreatedLabel(controller.currentPath());
     }
 
     @Override
