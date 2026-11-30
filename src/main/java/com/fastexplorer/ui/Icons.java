@@ -66,11 +66,12 @@ public final class Icons {
         BufferedImage image = canvas();
         Graphics2D g = image.createGraphics();
         smooth(g);
-        g.setColor(new Color(0xC4A15A));
+        // Blue stack — distinct from the yellow folder icon.
+        g.setColor(new Color(0x3A6BA8));
         g.fillRoundRect(0, 6, 10, 8, 2, 2);
-        g.setColor(new Color(0xE2B340));
+        g.setColor(new Color(0x4C84D6));
         g.fillRoundRect(4, 3, 11, 9, 2, 2);
-        g.setColor(new Color(0xF0D48A));
+        g.setColor(new Color(0xA8C8F0));
         g.fillRect(4, 3, 6, 3);
         g.dispose();
         return image;
