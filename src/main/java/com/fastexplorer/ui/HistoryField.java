@@ -20,14 +20,14 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Editable combo whose dropdown is recent input. Typing completes from history.
+ * Editable combo whose dropdown is recent input. Autocomplete while typing is off by default.
  * Delete, or a right-click in the popup, removes one entry.
  */
 public final class HistoryField extends JComboBox<String> {
     private final JTextField editor;
     private boolean adjusting;
     private boolean growHorizontally;
-    private boolean autoComplete = true;
+    private boolean autoComplete = false;
     private boolean completeAfterTyping;
     /** Set on Enter so Tab / focus-loss commits do not look like an Enter search. */
     private boolean enterCommit;

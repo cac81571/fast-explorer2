@@ -385,7 +385,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         useArrow(forward, ArrowIcon.Dir.RIGHT, Messages.FORWARD);
         useArrow(up, ArrowIcon.Dir.UP, Messages.UP);
         address.setGrowHorizontally(true);
-        address.setAutoComplete(false);
         address.setPlaceholder(Messages.ADDRESS_PLACEHOLDER);
         address.setToolTipText(Messages.TIP_ADDRESS);
         address.setName("address");
@@ -1133,7 +1132,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
 
     private void wirePattern(HistoryField field, InputHistory.Bucket bucket, String placeholder, String tip, String name) {
         field.setGrowHorizontally(true);
-        field.setAutoComplete(false);
         field.setPlaceholder(placeholder);
         field.setToolTipText(tip);
         field.setName(name);
