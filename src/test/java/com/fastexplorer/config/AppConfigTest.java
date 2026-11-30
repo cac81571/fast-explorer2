@@ -19,7 +19,7 @@ class AppConfigTest {
     void writesDefaultsAndReadsThemBack() throws Exception {
         AppConfig created = AppConfig.load(temp.resolve("cfg"));
         assertTrue(Files.isRegularFile(created.configFile()));
-        assertEquals(120, created.settings().ttlMillis() / 1000);
+        assertEquals(3600, created.settings().ttlMillis() / 1000);
         created.setDarkTheme(true);
         created.save();
 
@@ -27,7 +27,7 @@ class AppConfigTest {
         assertTrue(loaded.darkTheme());
         assertEquals(30_000, loaded.settings().timeoutMillis());
         String text = Files.readString(created.configFile(), StandardCharsets.UTF_8);
-        assertTrue(text.contains("cache.ttl.seconds=120"));
+        assertTrue(text.contains("cache.ttl.seconds=3600"));
         assertTrue(text.contains("theme=dark"));
         assertEquals(260, loaded.favoritesDivider());
         loaded.setFavoritesDivider(40);

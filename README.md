@@ -142,7 +142,7 @@ Linux / macOS:
 ```properties
 # キャッシュの有効期限（秒）。期限内はキャッシュだけを表示します。
 # 0 にすると、キャッシュをすぐ表示したあと毎回ファイルシステムで更新します。
-cache.ttl.seconds=120
+cache.ttl.seconds=3600
 
 # フォルダ 1 つあたりのタイムアウト（秒）
 listing.timeout.seconds=30

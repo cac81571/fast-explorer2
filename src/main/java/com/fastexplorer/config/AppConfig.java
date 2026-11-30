@@ -14,7 +14,7 @@ import java.util.Properties;
  * {@code ~/.fastexplorer/config.properties}. Missing or unreadable values fall back to defaults.
  */
 public final class AppConfig {
-    public static final long DEFAULT_TTL_SECONDS = 120;
+    public static final long DEFAULT_TTL_SECONDS = 3600;
     public static final long DEFAULT_TIMEOUT_SECONDS = 30;
     public static final int DEFAULT_MAX_DIRECTORIES = 5000;
     public static final int DEFAULT_MAX_RESULTS = 5000;
