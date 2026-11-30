@@ -1133,6 +1133,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
 
     private void wirePattern(HistoryField field, InputHistory.Bucket bucket, String placeholder, String tip, String name) {
         field.setGrowHorizontally(true);
+        field.setAutoComplete(false);
         field.setPlaceholder(placeholder);
         field.setToolTipText(tip);
         field.setName(name);
