@@ -130,7 +130,6 @@ public final class Messages {
     public static final String FAV_ADD_SELECTED = "お気に入りに追加";
     public static final String FAV_RENAME = "名前を変更";
     public static final String FAV_DELETE = "削除";
-    public static final String FAV_OPEN = "開く";
     public static final String FAV_MOVE_TO = "移動";
     public static final String FAV_MOVE_ROOT = "最上位";
     public static final String FAV_NEW_GROUP = "新しいグループ";

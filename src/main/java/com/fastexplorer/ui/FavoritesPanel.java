@@ -6,6 +6,8 @@ import com.fastexplorer.favorites.FavoriteNode;
 import com.fastexplorer.favorites.FavoriteTree;
 import com.fastexplorer.favorites.FavoritesStore;
 import com.fastexplorer.history.InputHistory;
+import com.fastexplorer.util.ListedPaths;
+import com.fastexplorer.util.PathStrings;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import javax.swing.BorderFactory;
@@ -34,7 +36,9 @@ import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.event.KeyEvent;
@@ -348,6 +352,19 @@ public final class FavoritesPanel extends JPanel {
         }
     }
 
+    private static void copyFullPath(String pathText) {
+        if (pathText == null || pathText.isBlank()) {
+            return;
+        }
+        String display;
+        try {
+            display = ListedPaths.fullDisplay(PathStrings.parse(pathText, null));
+        } catch (RuntimeException ignored) {
+            display = PathStrings.toDisplayPath(pathText.replace('\\', '/'));
+        }
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(display), null);
+    }
+
     private void renameSelected() {
         FavoriteNode node = selectedNode();
         if (node == null) {
@@ -427,15 +444,15 @@ public final class FavoritesPanel extends JPanel {
         FavoriteNode node = path == null ? null : nodeOf(path);
         JPopupMenu menu = new JPopupMenu();
         if (node != null && !node.isGroup()) {
-            JMenuItem open = new JMenuItem(Messages.FAV_OPEN);
             String target = node.path();
-            open.addActionListener(e -> openPath.accept(target));
-            menu.add(open);
             JMenuItem explorer = new JMenuItem(Messages.OPEN_IN_EXPLORER);
             explorer.setEnabled(com.fastexplorer.filecache.WindowsExplorer.available());
             explorer.setToolTipText(Messages.TIP_EXPLORER_WINDOWS);
             explorer.addActionListener(e -> openInExplorer.accept(target));
             menu.add(explorer);
+            JMenuItem copyPath = new JMenuItem(Messages.COPY_FULL);
+            copyPath.addActionListener(e -> copyFullPath(target));
+            menu.add(copyPath);
             JMenuItem index = new JMenuItem(Messages.INDEX_BUILD);
             index.addActionListener(e -> indexFolder.accept(target));
             menu.add(index);
