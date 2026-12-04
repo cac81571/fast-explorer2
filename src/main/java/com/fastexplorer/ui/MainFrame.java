@@ -21,6 +21,8 @@ import com.fastexplorer.model.SearchHit;
 import com.fastexplorer.nav.ExplorerController;
 import com.fastexplorer.search.ExtensionFilter;
 import com.fastexplorer.search.NameFilter;
+import com.fastexplorer.grep.GrepHit;
+import com.fastexplorer.grep.RipgrepRunner;
 import com.fastexplorer.util.FileDigests;
 import com.fastexplorer.util.JarCoordinates;
 import com.fastexplorer.util.ListedPaths;
@@ -102,6 +104,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private final HistoryField includeDir = new HistoryField();
     private final HistoryField excludeDir = new HistoryField();
     private final HistoryField extensions = new HistoryField();
+    private final HistoryField grepPattern = new HistoryField();
+    private final JCheckBox grepRegex = new JCheckBox(Messages.GREP_REGEX, false);
     private final JComboBox<String> extensionPreset = new JComboBox<>();
     private final JRadioButton pathRelative = new JRadioButton(Messages.PATH_RELATIVE);
     private final JRadioButton pathAbsolute = new JRadioButton(Messages.PATH_ABSOLUTE);
@@ -128,9 +132,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private List<FileRow> browseRows = List.of();
     private LoadStatus browseStatus = new LoadStatus(0, 0, LoadStatus.Origin.FILESYSTEM, "");
     private SearchResultTab activeSearch;
+    private GrepResultTab activeGrep;
     private ExtensionFilter pendingSearchFilter = ExtensionFilter.all();
     private int searchTabSeq;
+    private int grepTabSeq;
     private boolean searchMode;
+    private boolean grepMode;
     private boolean dark;
     private boolean captureScheduled;
     private boolean screenshotSearchStarted;
@@ -151,6 +158,13 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     });
     private final AtomicBoolean copyCancel = new AtomicBoolean();
     private volatile boolean copyRunning;
+    private final AtomicBoolean grepCancel = new AtomicBoolean();
+    private final Process[] grepProcess = new Process[1];
+    private final ExecutorService grepIo = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "fast-explorer-grep");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     public MainFrame(AppConfig config, ListingCache cache, Path screenshotFile, Runnable afterCapture) {
         super(Messages.APP_NAME);
@@ -250,7 +264,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         tabs.addTab(Messages.TAB_INDEX, indexPanel);
         tabs.setName("mainTabs");
         tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSE_CALLBACK,
-                (IntConsumer) this::closeSearchTabAt);
+                (IntConsumer) this::closeResultTabAt);
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedComponent() == indexPanel) {
                 refreshIndex();
@@ -292,8 +306,14 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 dividerSaver.stop();
                 saveDivider();
                 copyCancel.set(true);
+                grepCancel.set(true);
+                Process running = grepProcess[0];
+                if (running != null) {
+                    running.destroyForcibly();
+                }
                 indexer.shutdown();
                 fileIo.shutdownNow();
+                grepIo.shutdownNow();
                 fileCache.close();
                 indexCatalog.close();
                 inputHistory.close();
@@ -358,7 +378,10 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         JMenu settings = new JMenu(Messages.MENU_SETTINGS);
         JMenuItem setEditor = new JMenuItem(Messages.MENU_SET_EDITOR);
         setEditor.addActionListener(e -> configureExternalEditor());
+        JMenuItem setRipgrep = new JMenuItem(Messages.MENU_SET_RIPGREP);
+        setRipgrep.addActionListener(e -> configureRipgrepPath());
         settings.add(setEditor);
+        settings.add(setRipgrep);
 
         JMenu help = new JMenu(Messages.MENU_HELP);
         JMenuItem about = new JMenuItem(Messages.MENU_ABOUT);
@@ -458,6 +481,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 // The choice still applies for this session.
             }
             rerenderAllSearchTabs();
+            rerenderAllGrepTabs();
         };
         pathRelative.addActionListener(pathDisplayListener);
         pathAbsolute.addActionListener(pathDisplayListener);
@@ -562,9 +586,39 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         box.add(Box.createVerticalStrut(8));
         box.add(nav);
         box.add(Box.createVerticalStrut(6));
+        grepPattern.setGrowHorizontally(true);
+        grepPattern.setPlaceholder(Messages.GREP_PLACEHOLDER);
+        grepPattern.setToolTipText(Messages.TIP_GREP);
+        grepPattern.setName("grepPattern");
+        grepPattern.setHistory(inputHistory.list(InputHistory.Bucket.GREP));
+        grepPattern.setOnDelete(value -> deleteHistory(InputHistory.Bucket.GREP, value, grepPattern));
+        grepPattern.addActionListener(event -> {
+            if (SearchTriggers.enterInClosedField(
+                    event, grepPattern.isAdjusting(), grepPattern.isPopupVisible(), grepPattern.consumeEnterCommit())) {
+                startGrep(true);
+            }
+        });
+        grepRegex.setToolTipText(Messages.TIP_GREP_REGEX);
+        grepRegex.setOpaque(false);
+        grepRegex.setName("grepRegex");
+        JButton grepButton = new JButton(Messages.GREP);
+        configureButton(grepButton, Messages.TIP_GREP, e -> startGrep(true));
+        JLabel grepLabel = new JLabel(Messages.GREP_LABEL);
+        JPanel grepRow = row();
+        grepRow.add(grepLabel);
+        grepRow.add(Box.createHorizontalStrut(6));
+        grepRow.add(grepPattern);
+        grepRow.add(Box.createHorizontalStrut(6));
+        grepRow.add(grepRegex);
+        grepRow.add(Box.createHorizontalStrut(6));
+        grepRow.add(grepButton);
+        grepRow.add(Box.createHorizontalGlue());
+
         box.add(patternGrid);
         box.add(Box.createVerticalStrut(6));
         box.add(extensionRow);
+        box.add(Box.createVerticalStrut(6));
+        box.add(grepRow);
         box.add(Box.createVerticalStrut(6));
         box.add(error);
         return box;
@@ -966,12 +1020,39 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             status.setText(selected.statusLine(config.settings().searchMaxResults()));
             return;
         }
+        GrepResultTab grep = selectedGrepTab();
+        if (grep != null) {
+            status.setText(grepStatusLine(grep));
+            return;
+        }
         if (tabs.getSelectedComponent() == indexPanel) {
             return;
         }
-        if (!searchMode) {
+        if (!searchMode && !grepMode) {
             renderBrowse();
         }
+    }
+
+    private static String grepStatusLine(GrepResultTab tab) {
+        String base = Messages.TAB_GREP + " · " + tab.model().hitCount() + " 件 · " + tab.elapsed() + " ms";
+        if (!tab.finished()) {
+            return Messages.GREPPING + " " + base;
+        }
+        if (tab.truncated()) {
+            return Messages.GREP_DONE + " · " + base + " · " + Messages.GREP_TRUNCATED;
+        }
+        return Messages.GREP_DONE + " · " + base;
+    }
+
+    private void rerenderAllGrepTabs() {
+        boolean relative = config.relativePaths();
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            GrepResultTab tab = GrepResultTab.fromComponent(tabs.getComponentAt(i));
+            if (tab != null) {
+                tab.setRelativePaths(relative);
+            }
+        }
+        refreshStatusForSelectedTab();
     }
 
     private void forEachSearchTab(java.util.function.Consumer<SearchResultTab> action) {
@@ -1001,19 +1082,28 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         return tab;
     }
 
-    private void closeSearchTabAt(int index) {
+    private void closeResultTabAt(int index) {
         if (index < 0 || index >= tabs.getTabCount()) {
             return;
         }
-        SearchResultTab tab = SearchResultTab.fromComponent(tabs.getComponentAt(index));
-        if (tab == null) {
+        java.awt.Component component = tabs.getComponentAt(index);
+        SearchResultTab search = SearchResultTab.fromComponent(component);
+        if (search != null) {
+            cancelSearchIfClosing(search);
+            if (search == activeSearch) {
+                activeSearch = null;
+            }
+            tabs.removeTabAt(index);
             return;
         }
-        cancelSearchIfClosing(tab);
-        if (tab == activeSearch) {
-            activeSearch = null;
+        GrepResultTab grep = GrepResultTab.fromComponent(component);
+        if (grep != null) {
+            cancelGrepIfClosing(grep);
+            if (grep == activeGrep) {
+                activeGrep = null;
+            }
+            tabs.removeTabAt(index);
         }
-        tabs.removeTabAt(index);
     }
 
     private void closeAllSearchTabs() {
@@ -1025,9 +1115,16 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             cancelSearch.setEnabled(false);
             cancelled = true;
         }
+        if (grepMode) {
+            cancelGrepProcess();
+            cancelled = true;
+        }
         activeSearch = null;
+        activeGrep = null;
         for (int i = tabs.getTabCount() - 1; i >= 0; i--) {
-            if (SearchResultTab.fromComponent(tabs.getComponentAt(i)) != null) {
+            java.awt.Component component = tabs.getComponentAt(i);
+            if (SearchResultTab.fromComponent(component) != null
+                    || GrepResultTab.fromComponent(component) != null) {
                 tabs.removeTabAt(i);
             }
         }
@@ -1048,19 +1145,291 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         if (index >= 0) {
             tabs.setSelectedIndex(index);
         }
-        boolean hasSearch = false;
+        boolean hasClosable = false;
         for (int i = 0; i < tabs.getTabCount(); i++) {
-            if (SearchResultTab.fromComponent(tabs.getComponentAt(i)) != null) {
-                hasSearch = true;
+            java.awt.Component component = tabs.getComponentAt(i);
+            if (SearchResultTab.fromComponent(component) != null
+                    || GrepResultTab.fromComponent(component) != null) {
+                hasClosable = true;
                 break;
             }
         }
         JPopupMenu menu = new JPopupMenu();
         JMenuItem closeAll = new JMenuItem(Messages.MENU_CLOSE_ALL_SEARCH);
-        closeAll.setEnabled(hasSearch);
+        closeAll.setEnabled(hasClosable);
         closeAll.addActionListener(ev -> closeAllSearchTabs());
         menu.add(closeAll);
         menu.show(tabs, e.getX(), e.getY());
+    }
+
+    private GrepResultTab selectedGrepTab() {
+        return GrepResultTab.fromComponent(tabs.getSelectedComponent());
+    }
+
+    private GrepResultTab openNewGrepTab() {
+        grepTabSeq++;
+        String title = Messages.TAB_GREP + " " + grepTabSeq;
+        GrepTableModel tabModel = new GrepTableModel();
+        JTable tabTable = new JTable(tabModel) {
+            @Override
+            public String getToolTipText(MouseEvent event) {
+                int view = rowAtPoint(event.getPoint());
+                if (view < 0) {
+                    return null;
+                }
+                int modelRow = convertRowIndexToModel(view);
+                if (modelRow < 0) {
+                    return null;
+                }
+                return ListedPaths.fullDisplay(tabModel.hitAt(modelRow).path());
+            }
+        };
+        configureGrepTable(tabTable, tabModel, "grepTable-" + grepTabSeq);
+        JScrollPane scroll = new JScrollPane(tabTable);
+        scroll.putClientProperty(
+                FlatClientProperties.TABBED_PANE_TAB_CLOSE_TOOLTIPTEXT,
+                Messages.TIP_CLOSE_TAB);
+        GrepResultTab tab = new GrepResultTab(tabModel, tabTable, scroll, title);
+        tabs.addTab(title, scroll);
+        tabs.setSelectedComponent(scroll);
+        return tab;
+    }
+
+    private void configureGrepTable(JTable target, GrepTableModel tableModel, String name) {
+        target.setFillsViewportHeight(true);
+        target.setShowVerticalLines(false);
+        target.setShowHorizontalLines(true);
+        target.setIntercellSpacing(new Dimension(0, 1));
+        target.setRowHeight(28);
+        target.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        target.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
+        target.setName(name);
+        target.getColumnModel().getColumn(0).setPreferredWidth(220);
+        target.getColumnModel().getColumn(1).setPreferredWidth(280);
+        target.getColumnModel().getColumn(2).setPreferredWidth(60);
+        target.getColumnModel().getColumn(3).setPreferredWidth(480);
+        target.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
+                    openSelectedGrep(target);
+                }
+            }
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                showGrepMenu(e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                showGrepMenu(e);
+            }
+
+            private void showGrepMenu(MouseEvent e) {
+                if (!e.isPopupTrigger()) {
+                    return;
+                }
+                int row = target.rowAtPoint(e.getPoint());
+                if (row >= 0 && !target.isRowSelected(row)) {
+                    target.setRowSelectionInterval(row, row);
+                }
+                GrepResultTab tab = GrepResultTab.fromComponent(target);
+                GrepHit hit = tab == null ? null : tab.selectedHit();
+                if (hit == null && row >= 0) {
+                    int modelRow = target.convertRowIndexToModel(row);
+                    if (modelRow >= 0) {
+                        hit = tableModel.hitAt(modelRow);
+                    }
+                }
+                showGrepContextMenu(target, e.getX(), e.getY(), hit);
+            }
+        });
+        target.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "open-grep-row");
+        target.getActionMap().put("open-grep-row", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                openSelectedGrep(target);
+            }
+        });
+    }
+
+    private void openSelectedGrep(JTable source) {
+        GrepResultTab tab = GrepResultTab.fromComponent(source);
+        GrepHit hit = tab == null ? null : tab.selectedHit();
+        if (hit == null) {
+            return;
+        }
+        FileRow row = fileRowFor(hit);
+        if (ExternalEditor.isConfigured(config.externalEditor())) {
+            openWithExternalEditor(row);
+        } else {
+            openOriginal(row);
+        }
+    }
+
+    private static FileRow fileRowFor(GrepHit hit) {
+        Path path = hit.path();
+        String name = ListedPaths.fileName(path);
+        return new FileRow(name, "", EntryKind.FILE, -1, -1, path);
+    }
+
+    private void showGrepContextMenu(java.awt.Component owner, int x, int y, GrepHit hit) {
+        if (hit == null) {
+            return;
+        }
+        FileRow row = fileRowFor(hit);
+        JPopupMenu menu = contextMenu(row);
+        menu.addSeparator();
+        JMenuItem copyContent = new JMenuItem(Messages.COPY_LINE_CONTENT);
+        String text = hit.text();
+        copyContent.addActionListener(e -> {
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new StringSelection(text), null);
+            status.setText(Messages.copied(1));
+        });
+        menu.add(copyContent);
+        menu.show(owner, x, y);
+    }
+
+    private void startGrep(boolean remember) {
+        String pattern = grepPattern.getText();
+        if (pattern == null || pattern.isBlank()) {
+            showBanner(Messages.GREP_EMPTY_PATTERN);
+            return;
+        }
+        Path root = controller.currentPath();
+        if (root == null) {
+            showBanner(Messages.ERR_BAD_PATH);
+            return;
+        }
+        if (remember) {
+            inputHistory.remember(InputHistory.Bucket.GREP, pattern);
+            grepPattern.setHistory(inputHistory.list(InputHistory.Bucket.GREP));
+            rememberPattern(includeFile, InputHistory.Bucket.INCLUDE_FILE);
+            rememberPattern(excludeFile, InputHistory.Bucket.EXCLUDE_FILE);
+            rememberPattern(includeDir, InputHistory.Bucket.INCLUDE_DIR);
+            rememberPattern(excludeDir, InputHistory.Bucket.EXCLUDE_DIR);
+            inputHistory.remember(InputHistory.Bucket.EXTENSION, extensions.getText());
+            extensions.setHistory(inputHistory.list(InputHistory.Bucket.EXTENSION));
+        }
+        if (grepMode) {
+            cancelGrepProcess();
+        }
+        GrepResultTab tab = openNewGrepTab();
+        activeGrep = tab;
+        tab.reset(root, pattern.trim(), config.relativePaths());
+        grepCancel.set(false);
+        grepMode = true;
+        cancelSearch.setEnabled(true);
+        status.setText(Messages.GREPPING);
+        ExtensionFilter filter = currentFilter();
+        RipgrepRunner.Options options = new RipgrepRunner.Options(
+                config.ripgrepPath(),
+                pattern.trim(),
+                grepRegex.isSelected(),
+                root,
+                searchSubfolders.isSelected(),
+                filter.extensions(),
+                RipgrepRunner.splitTokens(includeFile.getText()),
+                RipgrepRunner.splitTokens(excludeFile.getText()),
+                RipgrepRunner.splitTokens(includeDir.getText()),
+                RipgrepRunner.splitTokens(excludeDir.getText()),
+                config.settings().searchMaxResults());
+        long started = System.currentTimeMillis();
+        GrepResultTab jobTab = tab;
+        java.util.List<GrepHit> batch = new java.util.ArrayList<>();
+        Object batchLock = new Object();
+        javax.swing.Timer flush = new javax.swing.Timer(120, e -> {
+            java.util.List<GrepHit> snapshot;
+            synchronized (batchLock) {
+                if (batch.isEmpty()) {
+                    return;
+                }
+                snapshot = new java.util.ArrayList<>(batch);
+                batch.clear();
+            }
+            if (activeGrep == jobTab) {
+                jobTab.addHits(snapshot);
+                if (selectedGrepTab() == jobTab) {
+                    status.setText(grepStatusLine(jobTab));
+                }
+            }
+        });
+        flush.start();
+        grepIo.submit(() -> {
+            try {
+                boolean truncated = RipgrepRunner.run(
+                        options,
+                        grepCancel::get,
+                        hit -> {
+                            synchronized (batchLock) {
+                                batch.add(hit);
+                            }
+                        },
+                        grepProcess);
+                long elapsed = System.currentTimeMillis() - started;
+                SwingUtilities.invokeLater(() -> {
+                    flush.stop();
+                    java.util.List<GrepHit> rest;
+                    synchronized (batchLock) {
+                        rest = new java.util.ArrayList<>(batch);
+                        batch.clear();
+                    }
+                    if (activeGrep == jobTab) {
+                        if (!rest.isEmpty()) {
+                            jobTab.addHits(rest);
+                        }
+                        jobTab.complete(elapsed, truncated);
+                        grepMode = false;
+                        grepProcess[0] = null;
+                        cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+                        if (selectedGrepTab() == jobTab) {
+                            status.setText(grepStatusLine(jobTab));
+                        }
+                    }
+                });
+            } catch (CancellationException e) {
+                long elapsed = System.currentTimeMillis() - started;
+                SwingUtilities.invokeLater(() -> {
+                    flush.stop();
+                    if (activeGrep == jobTab) {
+                        jobTab.complete(elapsed, false);
+                        grepMode = false;
+                        grepProcess[0] = null;
+                        cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+                        status.setText(Messages.GREP_CANCELLED);
+                    }
+                });
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> {
+                    flush.stop();
+                    grepMode = false;
+                    grepProcess[0] = null;
+                    cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+                    showBanner(Messages.ERR_RIPGREP + ": " + detail);
+                });
+            }
+        });
+    }
+
+    private void cancelGrepProcess() {
+        grepCancel.set(true);
+        Process process = grepProcess[0];
+        if (process != null) {
+            process.destroyForcibly();
+        }
+        grepMode = false;
+    }
+
+    private void cancelGrepIfClosing(GrepResultTab tab) {
+        if (tab == activeGrep && grepMode) {
+            cancelGrepProcess();
+            cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+            status.setText(Messages.GREP_CANCELLED);
+        }
     }
 
     private void cancelSearchIfClosing(SearchResultTab tab) {
@@ -1608,6 +1977,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             copyCancel.set(true);
             return;
         }
+        if (grepMode) {
+            cancelGrepProcess();
+            cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+            status.setText(Messages.GREP_CANCELLED);
+            return;
+        }
         // Search cancel must not be skipped when an index job is also running.
         if (searchMode) {
             if (indexer.hasRunning()) {
@@ -1665,6 +2040,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         includeDir.setHistory(List.of());
         excludeDir.setHistory(List.of());
         extensions.setHistory(List.of());
+        grepPattern.setHistory(List.of());
         favorites.clearFilterHistory();
         status.setText("入力履歴を消去しました");
     }
@@ -1755,10 +2131,40 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private void configureExternalEditor() {
         JTextField field = new JTextField(config.externalEditor(), 36);
         field.setToolTipText(Messages.EDITOR_HINT);
+        if (!showExecutablePathDialog(
+                field, Messages.MENU_SET_EDITOR, Messages.EDITOR_PROMPT, Messages.EDITOR_HINT)) {
+            return;
+        }
+        config.setExternalEditor(field.getText());
+        try {
+            config.save();
+            status.setText(Messages.EDITOR_SAVED);
+        } catch (IOException e) {
+            showBanner(Messages.ERR_OPEN_FILE + ": " + e.getMessage());
+        }
+    }
+
+    private void configureRipgrepPath() {
+        JTextField field = new JTextField(config.ripgrepPath(), 36);
+        field.setToolTipText(Messages.RIPGREP_HINT);
+        if (!showExecutablePathDialog(
+                field, Messages.MENU_SET_RIPGREP, Messages.RIPGREP_PROMPT, Messages.RIPGREP_HINT)) {
+            return;
+        }
+        config.setRipgrepPath(field.getText());
+        try {
+            config.save();
+            status.setText(Messages.RIPGREP_SAVED);
+        } catch (IOException e) {
+            showBanner(Messages.ERR_OPEN_FILE + ": " + e.getMessage());
+        }
+    }
+
+    private boolean showExecutablePathDialog(JTextField field, String title, String prompt, String hint) {
         JButton browse = new JButton(Messages.EDITOR_BROWSE);
         browse.addActionListener(e -> {
             JFileChooser chooser = new JFileChooser();
-            chooser.setDialogTitle(Messages.MENU_SET_EDITOR);
+            chooser.setDialogTitle(title);
             chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
             if (PathStrings.isWindows()) {
                 chooser.setFileFilter(new FileNameExtensionFilter("実行ファイル (*.exe;*.bat;*.cmd)", "exe", "bat", "cmd"));
@@ -1780,21 +2186,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         row.add(field, BorderLayout.CENTER);
         row.add(browse, BorderLayout.EAST);
         JPanel panel = new JPanel(new BorderLayout(0, 6));
-        panel.add(new JLabel(Messages.EDITOR_PROMPT), BorderLayout.NORTH);
+        panel.add(new JLabel(prompt), BorderLayout.NORTH);
         panel.add(row, BorderLayout.CENTER);
-        panel.add(new JLabel(Messages.EDITOR_HINT), BorderLayout.SOUTH);
+        panel.add(new JLabel(hint), BorderLayout.SOUTH);
         int answer = JOptionPane.showConfirmDialog(
-                this, panel, Messages.MENU_SET_EDITOR, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (answer != JOptionPane.OK_OPTION) {
-            return;
-        }
-        config.setExternalEditor(field.getText());
-        try {
-            config.save();
-            status.setText(Messages.EDITOR_SAVED);
-        } catch (IOException e) {
-            showBanner(Messages.ERR_OPEN_FILE + ": " + e.getMessage());
-        }
+                this, panel, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        return answer == JOptionPane.OK_OPTION;
     }
 
     private void openLocalCopy(FileRow row, boolean readOnly) {

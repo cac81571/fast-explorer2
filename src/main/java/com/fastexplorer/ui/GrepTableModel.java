@@ -1,0 +1,104 @@
+package com.fastexplorer.ui;
+
+import com.fastexplorer.Messages;
+import com.fastexplorer.grep.GrepHit;
+import com.fastexplorer.util.ListedPaths;
+import com.fastexplorer.util.PathStrings;
+
+import javax.swing.table.AbstractTableModel;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class GrepTableModel extends AbstractTableModel {
+    private static final String[] COLUMNS = {
+            Messages.COL_NAME,
+            Messages.COL_LOCATION,
+            Messages.COL_LINE,
+            Messages.COL_CONTENT
+    };
+
+    private final List<GrepHit> hits = new ArrayList<>();
+    private Path root;
+    private boolean relativePaths = true;
+
+    public void setDisplay(Path root, boolean relativePaths) {
+        this.root = root;
+        this.relativePaths = relativePaths;
+        fireTableDataChanged();
+    }
+
+    public void clear() {
+        hits.clear();
+        fireTableDataChanged();
+    }
+
+    public void addHits(List<GrepHit> batch) {
+        if (batch == null || batch.isEmpty()) {
+            return;
+        }
+        int start = hits.size();
+        hits.addAll(batch);
+        fireTableRowsInserted(start, hits.size() - 1);
+    }
+
+    public GrepHit hitAt(int modelRow) {
+        return hits.get(modelRow);
+    }
+
+    public int hitCount() {
+        return hits.size();
+    }
+
+    public List<GrepHit> hits() {
+        return List.copyOf(hits);
+    }
+
+    @Override
+    public int getRowCount() {
+        return hits.size();
+    }
+
+    @Override
+    public int getColumnCount() {
+        return COLUMNS.length;
+    }
+
+    @Override
+    public String getColumnName(int column) {
+        return COLUMNS[column];
+    }
+
+    @Override
+    public Class<?> getColumnClass(int column) {
+        return switch (column) {
+            case 2 -> Integer.class;
+            default -> String.class;
+        };
+    }
+
+    @Override
+    public boolean isCellEditable(int row, int column) {
+        return false;
+    }
+
+    @Override
+    public Object getValueAt(int row, int column) {
+        GrepHit hit = hits.get(row);
+        return switch (column) {
+            case 0 -> ListedPaths.fileName(hit.path());
+            case 1 -> locationText(hit.path());
+            case 2 -> hit.line();
+            case 3 -> hit.text();
+            default -> "";
+        };
+    }
+
+    private String locationText(Path path) {
+        boolean windows = PathStrings.isWindows();
+        if (relativePaths && root != null) {
+            return ListedPaths.relativeDisplay(root, path, windows);
+        }
+        return ListedPaths.fullDisplay(path);
+    }
+}

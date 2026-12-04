@@ -38,6 +38,7 @@ public final class AppConfig {
     private boolean searchSubfolders = true;
     private boolean searchUseIndex = true;
     private String externalEditor = "";
+    private String ripgrepPath = "";
 
     private AppConfig(Path dataDir) {
         this.dataDir = dataDir;
@@ -85,6 +86,7 @@ public final class AppConfig {
             config.searchUseIndex = !"false".equalsIgnoreCase(
                     properties.getProperty("search.use.index", "true").trim());
             config.externalEditor = properties.getProperty("external.editor", "").trim();
+            config.ripgrepPath = properties.getProperty("ripgrep.path", "").trim();
         } else {
             try {
                 config.save();
@@ -170,6 +172,16 @@ public final class AppConfig {
         this.externalEditor = externalEditor == null
                 ? ""
                 : externalEditor.replace("\r", "").replace("\n", "").trim();
+    }
+
+    public String ripgrepPath() {
+        return ripgrepPath;
+    }
+
+    public void setRipgrepPath(String ripgrepPath) {
+        this.ripgrepPath = ripgrepPath == null
+                ? ""
+                : ripgrepPath.replace("\r", "").replace("\n", "").trim();
     }
 
     public String lastPath() {
@@ -285,6 +297,9 @@ public final class AppConfig {
 
                 # 外部エディタの実行ファイル。右クリックの「外部エディタで開く」で使います
                 external.editor=%s
+
+                # ripgrep（rg）の実行ファイル。空なら PATH 上の rg を使います
+                ripgrep.path=%s
                 """.formatted(
                 cacheTtlSeconds,
                 listingTimeoutSeconds,
@@ -302,7 +317,8 @@ public final class AppConfig {
                 relativePaths ? "relative" : "absolute",
                 searchSubfolders,
                 searchUseIndex,
-                escapeProperty(externalEditor));
+                escapeProperty(externalEditor),
+                escapeProperty(ripgrepPath));
         try (Writer writer = Files.newBufferedWriter(configFile, StandardCharsets.UTF_8)) {
             writer.write(text);
         }

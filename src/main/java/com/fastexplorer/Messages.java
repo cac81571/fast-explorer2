@@ -18,6 +18,18 @@ public final class Messages {
     public static final String GO = "移動";
     public static final String REFRESH = "更新";
     public static final String SEARCH = "検索";
+    public static final String GREP = "Grep";
+    public static final String GREP_LABEL = "内容";
+    public static final String GREP_PLACEHOLDER = "ファイルの中身を検索（ripgrep）";
+    public static final String TIP_GREP = "いまのフォルダを ripgrep で内容検索します。Enter または Grep ボタン";
+    public static final String GREP_REGEX = "正規表現";
+    public static final String TIP_GREP_REGEX = "オフのときは固定文字列（rg -F）で検索します";
+    public static final String GREPPING = "Grep 中…";
+    public static final String GREP_CANCELLED = "Grep を中止しました";
+    public static final String GREP_DONE = "Grep 完了";
+    public static final String GREP_TRUNCATED = "結果上限に達したため打ち切りました";
+    public static final String GREP_EMPTY_PATTERN = "検索する文字列を入力してください";
+    public static final String ERR_RIPGREP = "ripgrep（rg）を実行できません";
     public static final String SEARCH_SUBFOLDERS = "サブフォルダを検索する";
     public static final String TIP_SEARCH_SUBFOLDERS = "オフにすると、いまのフォルダだけを検索します";
     public static final String SEARCH_USE_INDEX = "インデックスを使う";
@@ -79,6 +91,10 @@ public final class Messages {
     public static final String COL_KIND = "種類";
     public static final String COL_SIZE = "サイズ";
     public static final String COL_MODIFIED = "更新日時";
+    public static final String COL_FILE = "ファイル";
+    public static final String COL_LINE = "行";
+    public static final String COL_CONTENT = "内容";
+    public static final String COPY_LINE_CONTENT = "行内容をコピー";
 
     public static final String KIND_DIR = "フォルダ";
     public static final String KIND_FILE = "ファイル";
@@ -105,14 +121,19 @@ public final class Messages {
     public static final String MENU_INDEX_CURRENT = "このフォルダをインデックス";
     public static final String MENU_CLOSE_ALL_SEARCH = "検索タブをすべて閉じる";
     public static final String MENU_SET_EDITOR = "外部エディタを設定…";
+    public static final String MENU_SET_RIPGREP = "ripgrep のパスを設定…";
     public static final String EDITOR_BROWSE = "参照…";
     public static final String EDITOR_PROMPT = "外部エディタの実行ファイル";
     public static final String EDITOR_HINT = "例: C:\\Program Files\\Microsoft VS Code\\Code.exe";
     public static final String EDITOR_NOT_SET = "外部エディタが未設定です。設定メニューから指定してください。";
     public static final String EDITOR_SAVED = "外部エディタを保存しました";
+    public static final String RIPGREP_PROMPT = "ripgrep（rg）の実行ファイル";
+    public static final String RIPGREP_HINT = "空欄なら PATH 上の rg を使います。例: C:\\tools\\rg.exe";
+    public static final String RIPGREP_SAVED = "ripgrep のパスを保存しました";
 
     public static final String TAB_LIST = "一覧";
     public static final String TAB_SEARCH = "検索";
+    public static final String TAB_GREP = "Grep";
     public static final String TAB_INDEX = "インデックス";
     public static final String TIP_CLOSE_TAB = "タブを閉じる";
 

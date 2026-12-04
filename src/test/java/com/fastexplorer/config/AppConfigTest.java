@@ -74,6 +74,16 @@ class AppConfigTest {
     }
 
     @Test
+    void ripgrepPathRoundTrips() throws Exception {
+        AppConfig created = AppConfig.load(temp.resolve("rg"));
+        assertEquals("", created.ripgrepPath());
+        created.setRipgrepPath("C:\\tools\\rg.exe");
+        created.save();
+        AppConfig loaded = AppConfig.load(created.dataDir());
+        assertEquals("C:\\tools\\rg.exe", loaded.ripgrepPath());
+    }
+
+    @Test
     void searchUseIndexDefaultsTrueAndRoundTrips() throws Exception {
         AppConfig created = AppConfig.load(temp.resolve("use-index"));
         assertTrue(created.searchUseIndex());
