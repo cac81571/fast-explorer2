@@ -136,6 +136,10 @@ public final class Messages {
     public static final String TAB_GREP = "Grep";
     public static final String TAB_INDEX = "インデックス";
     public static final String TIP_CLOSE_TAB = "タブを閉じる";
+    public static final String RESULT_FILTER_NAME = "ファイル名で絞り込み";
+    public static final String RESULT_FILTER_CONTENT = "内容で絞り込み";
+    public static final String TIP_RESULT_FILTER_NAME = "表示中の一覧をファイル名で絞り込みます（大文字小文字は区別しません）";
+    public static final String TIP_RESULT_FILTER_CONTENT = "Grep 結果の行内容で絞り込みます（大文字小文字は区別しません）";
 
     public static final String OPEN_IN_EXPLORER = "エクスプローラーで開く";
     public static final String REVEAL_IN_EXPLORER = "ファイルの場所をエクスプローラーで開く";

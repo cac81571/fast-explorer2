@@ -6,8 +6,11 @@ import com.fastexplorer.search.ExtensionFilter;
 import com.fastexplorer.util.ListedPaths;
 import com.formdev.flatlaf.FlatClientProperties;
 
+import javax.swing.JComponent;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import java.awt.Component;
+import java.awt.Container;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +22,7 @@ public final class SearchResultTab {
     private final FileTableModel model;
     private final JTable table;
     private final JScrollPane scroll;
+    private final JComponent tabComponent;
     private final List<SearchHit> hits = new ArrayList<>();
     private final String title;
 
@@ -30,12 +34,14 @@ public final class SearchResultTab {
     private int scanned;
     private int errors;
 
-    SearchResultTab(FileTableModel model, JTable table, JScrollPane scroll, String title) {
+    SearchResultTab(FileTableModel model, JTable table, JScrollPane scroll, JComponent tabComponent, String title) {
         this.model = model;
         this.table = table;
         this.scroll = scroll;
+        this.tabComponent = tabComponent;
         this.title = title;
-        scroll.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSABLE, true);
+        tabComponent.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSABLE, true);
+        tabComponent.putClientProperty(CLIENT_KEY, this);
         scroll.putClientProperty(CLIENT_KEY, this);
         table.putClientProperty(CLIENT_KEY, this);
     }
@@ -50,6 +56,10 @@ public final class SearchResultTab {
 
     public JScrollPane scroll() {
         return scroll;
+    }
+
+    public JComponent tabComponent() {
+        return tabComponent;
     }
 
     public String title() {
@@ -193,11 +203,23 @@ public final class SearchResultTab {
         return line;
     }
 
-    static SearchResultTab fromComponent(java.awt.Component component) {
-        if (component instanceof javax.swing.JComponent jc) {
+    static SearchResultTab fromComponent(Component component) {
+        return find(component, 0);
+    }
+
+    private static SearchResultTab find(Component component, int depth) {
+        if (component instanceof JComponent jc) {
             Object value = jc.getClientProperty(CLIENT_KEY);
             if (value instanceof SearchResultTab tab) {
                 return tab;
+            }
+        }
+        if (depth < 4 && component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                SearchResultTab tab = find(child, depth + 1);
+                if (tab != null) {
+                    return tab;
+                }
             }
         }
         return null;

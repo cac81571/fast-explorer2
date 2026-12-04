@@ -3,8 +3,11 @@ package com.fastexplorer.ui;
 import com.fastexplorer.grep.GrepHit;
 import com.formdev.flatlaf.FlatClientProperties;
 
+import javax.swing.JComponent;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import java.awt.Component;
+import java.awt.Container;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -15,6 +18,7 @@ public final class GrepResultTab {
     private final GrepTableModel model;
     private final JTable table;
     private final JScrollPane scroll;
+    private final JComponent tabComponent;
     private final String title;
     private Path root;
     private long elapsed;
@@ -22,12 +26,14 @@ public final class GrepResultTab {
     private boolean truncated;
     private String pattern = "";
 
-    GrepResultTab(GrepTableModel model, JTable table, JScrollPane scroll, String title) {
+    GrepResultTab(GrepTableModel model, JTable table, JScrollPane scroll, JComponent tabComponent, String title) {
         this.model = model;
         this.table = table;
         this.scroll = scroll;
+        this.tabComponent = tabComponent;
         this.title = title;
-        scroll.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSABLE, true);
+        tabComponent.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSABLE, true);
+        tabComponent.putClientProperty(CLIENT_KEY, this);
         scroll.putClientProperty(CLIENT_KEY, this);
         table.putClientProperty(CLIENT_KEY, this);
     }
@@ -42,6 +48,10 @@ public final class GrepResultTab {
 
     public JScrollPane scroll() {
         return scroll;
+    }
+
+    public JComponent tabComponent() {
+        return tabComponent;
     }
 
     public String title() {
@@ -104,21 +114,24 @@ public final class GrepResultTab {
         return model.hitAt(modelRow);
     }
 
-    static GrepResultTab fromComponent(java.awt.Component component) {
-        if (component == null) {
-            return null;
+    static GrepResultTab fromComponent(Component component) {
+        return find(component, 0);
+    }
+
+    private static GrepResultTab find(Component component, int depth) {
+        if (component instanceof JComponent jc) {
+            Object value = jc.getClientProperty(CLIENT_KEY);
+            if (value instanceof GrepResultTab tab) {
+                return tab;
+            }
         }
-        Object value = null;
-        if (component instanceof JScrollPane scroll) {
-            value = scroll.getClientProperty(CLIENT_KEY);
-        } else if (component instanceof JTable table) {
-            value = table.getClientProperty(CLIENT_KEY);
-        } else if (component instanceof javax.swing.JViewport viewport
-                && viewport.getView() instanceof JTable table) {
-            value = table.getClientProperty(CLIENT_KEY);
-        }
-        if (value instanceof GrepResultTab tab) {
-            return tab;
+        if (depth < 4 && component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                GrepResultTab tab = find(child, depth + 1);
+                if (tab != null) {
+                    return tab;
+                }
+            }
         }
         return null;
     }

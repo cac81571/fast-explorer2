@@ -260,7 +260,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         root.add(statusBar(), BorderLayout.SOUTH);
         setContentPane(root);
         configureTable(table, model, "fileTable", false);
-        tabs.addTab(Messages.TAB_LIST, new JScrollPane(table));
+        tabs.addTab(Messages.TAB_LIST, wrapFileTableWithNameFilter(table, new JScrollPane(table), "listFilter"));
         tabs.addTab(Messages.TAB_INDEX, indexPanel);
         tabs.setName("mainTabs");
         tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSE_CALLBACK,
@@ -999,7 +999,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 root,
                 config.relativePaths(),
                 config.settings().searchMaxResults());
-        if (selectedSearchTab() == activeSearch || tabs.getSelectedComponent() == activeSearch.scroll()) {
+        if (selectedSearchTab() == activeSearch || tabs.getSelectedComponent() == activeSearch.tabComponent()) {
             status.setText(activeSearch.statusLine(config.settings().searchMaxResults()));
         }
     }
@@ -1072,14 +1072,22 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         configureTable(tabTable, tabModel, "searchTable-" + searchTabSeq, true);
         installTableUpKey(tabTable);
         JScrollPane scroll = new JScrollPane(tabTable);
-        scroll.putClientProperty(
+        JComponent host = wrapFileTableWithNameFilter(tabTable, scroll, "searchFilter-" + searchTabSeq);
+        host.putClientProperty(
                 FlatClientProperties.TABBED_PANE_TAB_CLOSE_TOOLTIPTEXT,
                 Messages.TIP_CLOSE_TAB);
-        SearchResultTab tab = new SearchResultTab(tabModel, tabTable, scroll, title);
+        SearchResultTab tab = new SearchResultTab(tabModel, tabTable, scroll, host, title);
         // Keep search tabs to the right of 一覧 / インデックス.
-        tabs.addTab(title, scroll);
-        tabs.setSelectedComponent(scroll);
+        tabs.addTab(title, host);
+        tabs.setSelectedComponent(host);
         return tab;
+    }
+
+    private JComponent wrapFileTableWithNameFilter(JTable table, JScrollPane scroll, String filterName) {
+        JTextField nameFilter = TabFilterSupport.textField(Messages.RESULT_FILTER_NAME, filterName);
+        nameFilter.setToolTipText(Messages.TIP_RESULT_FILTER_NAME);
+        TabFilterSupport.onChange(nameFilter, () -> TabFilterSupport.applyFileNameFilter(table, nameFilter.getText()));
+        return TabFilterSupport.wrap(TabFilterSupport.bar(nameFilter), scroll);
     }
 
     private void closeResultTabAt(int index) {
@@ -1186,12 +1194,23 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         };
         configureGrepTable(tabTable, tabModel, "grepTable-" + grepTabSeq);
         JScrollPane scroll = new JScrollPane(tabTable);
-        scroll.putClientProperty(
+        JTextField nameFilter = TabFilterSupport.textField(
+                Messages.RESULT_FILTER_NAME, "grepNameFilter-" + grepTabSeq);
+        nameFilter.setToolTipText(Messages.TIP_RESULT_FILTER_NAME);
+        JTextField contentFilter = TabFilterSupport.textField(
+                Messages.RESULT_FILTER_CONTENT, "grepContentFilter-" + grepTabSeq);
+        contentFilter.setToolTipText(Messages.TIP_RESULT_FILTER_CONTENT);
+        Runnable apply = () -> TabFilterSupport.applyGrepFilters(
+                tabTable, nameFilter.getText(), contentFilter.getText());
+        TabFilterSupport.onChange(nameFilter, apply);
+        TabFilterSupport.onChange(contentFilter, apply);
+        JComponent host = TabFilterSupport.wrap(TabFilterSupport.bar(nameFilter, contentFilter), scroll);
+        host.putClientProperty(
                 FlatClientProperties.TABBED_PANE_TAB_CLOSE_TOOLTIPTEXT,
                 Messages.TIP_CLOSE_TAB);
-        GrepResultTab tab = new GrepResultTab(tabModel, tabTable, scroll, title);
-        tabs.addTab(title, scroll);
-        tabs.setSelectedComponent(scroll);
+        GrepResultTab tab = new GrepResultTab(tabModel, tabTable, scroll, host, title);
+        tabs.addTab(title, host);
+        tabs.setSelectedComponent(host);
         return tab;
     }
 
@@ -1204,6 +1223,9 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         target.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         target.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
         target.setName(name);
+        TableRowSorter<GrepTableModel> sorter = new TableRowSorter<>(tableModel);
+        sorter.setComparator(2, Comparator.comparingInt(value -> (Integer) value));
+        target.setRowSorter(sorter);
         target.getColumnModel().getColumn(0).setPreferredWidth(220);
         target.getColumnModel().getColumn(1).setPreferredWidth(280);
         target.getColumnModel().getColumn(2).setPreferredWidth(60);
