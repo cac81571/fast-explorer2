@@ -257,6 +257,17 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             }
             refreshStatusForSelectedTab();
         });
+        tabs.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                maybeShowTabsPopup(e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                maybeShowTabsPopup(e);
+            }
+        });
         split.setRightComponent(tabs);
         refreshIndex();
         installKeys();
@@ -984,11 +995,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 FlatClientProperties.TABBED_PANE_TAB_CLOSE_TOOLTIPTEXT,
                 Messages.TIP_CLOSE_TAB);
         SearchResultTab tab = new SearchResultTab(tabModel, tabTable, scroll, title);
-        int insertAt = tabs.indexOfComponent(indexPanel);
-        if (insertAt < 0) {
-            insertAt = tabs.getTabCount();
-        }
-        tabs.insertTab(title, null, scroll, null, insertAt);
+        // Keep search tabs to the right of 一覧 / インデックス.
+        tabs.addTab(title, scroll);
         tabs.setSelectedComponent(scroll);
         return tab;
     }
@@ -1030,6 +1038,29 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         if (!cancelled) {
             refreshStatusForSelectedTab();
         }
+    }
+
+    private void maybeShowTabsPopup(MouseEvent e) {
+        if (!e.isPopupTrigger()) {
+            return;
+        }
+        int index = tabs.indexAtLocation(e.getX(), e.getY());
+        if (index >= 0) {
+            tabs.setSelectedIndex(index);
+        }
+        boolean hasSearch = false;
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            if (SearchResultTab.fromComponent(tabs.getComponentAt(i)) != null) {
+                hasSearch = true;
+                break;
+            }
+        }
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem closeAll = new JMenuItem(Messages.MENU_CLOSE_ALL_SEARCH);
+        closeAll.setEnabled(hasSearch);
+        closeAll.addActionListener(ev -> closeAllSearchTabs());
+        menu.add(closeAll);
+        menu.show(tabs, e.getX(), e.getY());
     }
 
     private void cancelSearchIfClosing(SearchResultTab tab) {
