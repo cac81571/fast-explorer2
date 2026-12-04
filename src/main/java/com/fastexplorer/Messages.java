@@ -1,5 +1,7 @@
 package com.fastexplorer;
 
+import java.util.List;
+
 /**
  * Japanese UI copy. Code identifiers stay in English.
  */
@@ -49,6 +51,17 @@ public final class Messages {
     public static final String COPY_RELATIVE = "相対パスをコピー";
     public static final String COPY_FILE_NAME = "ファイル名をコピー";
     public static final String COPY_FOLDER_NAME = "フォルダパスをコピー";
+    public static final String COPY_SHA1 = "SHA1をコピー";
+    public static final String COPY_GAV = "GAVをコピー";
+    public static final String COPY_NAME_PATH_SHA1_GAV = "ファイル名,パス,SHA1,GAV をコピー";
+    public static final String HASHING = "SHA1 を計算中…";
+    public static final String READING_GAV = "GAV を取得中…";
+    public static final String READING_FILE_INFO = "ファイル情報を取得中…";
+    public static final String HASH_CANCELLED = "SHA1 の計算を中止しました";
+    public static final String GAV_CANCELLED = "GAV の取得を中止しました";
+    public static final String FILE_INFO_CANCELLED = "ファイル情報の取得を中止しました";
+    public static final String HASH_UNREADABLE = "(読み取り失敗)";
+    public static final String GAV_MISSING = "(取得できません)";
     public static final String EXT_LABEL = "拡張子";
     public static final String EXT_PLACEHOLDER = "例: java, xml, txt";
     public static final String EXT_INCLUDE_FOLDERS = "フォルダを含める";
@@ -213,6 +226,17 @@ public final class Messages {
 
     public static String copied(int count) {
         return count + " 件をコピーしました";
+    }
+
+    /** Status text after copying digest / GAV lines: show the value when there is only one. */
+    public static String copiedLines(List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return copied(0);
+        }
+        if (lines.size() == 1) {
+            return lines.get(0);
+        }
+        return copied(lines.size()) + " · " + lines.get(0);
     }
 
     public static String indexing(String path, int folders, int files, long millis) {

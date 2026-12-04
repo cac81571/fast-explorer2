@@ -21,6 +21,8 @@ import com.fastexplorer.model.SearchHit;
 import com.fastexplorer.nav.ExplorerController;
 import com.fastexplorer.search.ExtensionFilter;
 import com.fastexplorer.search.NameFilter;
+import com.fastexplorer.util.FileDigests;
+import com.fastexplorer.util.JarCoordinates;
 import com.fastexplorer.util.ListedPaths;
 import com.fastexplorer.util.PathStrings;
 import com.formdev.flatlaf.FlatClientProperties;
@@ -1363,7 +1365,26 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             copy.add(copyItem(Messages.COPY_RELATIVE, row, CopyKind.RELATIVE));
             copy.add(copyItem(Messages.COPY_FILE_NAME, row, CopyKind.FILE_NAME));
             copy.add(copyItem(Messages.COPY_FOLDER_NAME, row, CopyKind.FOLDER_NAME));
+            copy.addSeparator();
+            List<FileRow> selected = selectedRows();
+            if (selected.isEmpty()) {
+                selected = List.of(row);
+            }
+            boolean hasFiles = selected.stream().anyMatch(r -> r.kind() != EntryKind.DIRECTORY);
+            boolean hasJars = selected.stream().anyMatch(r -> JarCoordinates.isJar(r.path()));
+            JMenuItem sha1 = new JMenuItem(Messages.COPY_SHA1);
+            sha1.setEnabled(hasFiles);
+            sha1.addActionListener(e -> copySha1(row));
+            copy.add(sha1);
+            JMenuItem gav = new JMenuItem(Messages.COPY_GAV);
+            gav.setEnabled(hasJars);
+            gav.addActionListener(e -> copyGav(row));
+            copy.add(gav);
             menu.add(copy);
+            JMenuItem combined = new JMenuItem(Messages.COPY_NAME_PATH_SHA1_GAV);
+            combined.setEnabled(hasFiles);
+            combined.addActionListener(e -> copyNamePathSha1Gav(row));
+            menu.add(combined);
         }
         return menu;
     }
@@ -1372,6 +1393,183 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         JMenuItem item = new JMenuItem(label);
         item.addActionListener(e -> copyRows(kind, row));
         return item;
+    }
+
+    private void copySha1(FileRow fallback) {
+        List<FileRow> targets = selectedFiles(fallback);
+        if (targets.isEmpty()) {
+            return;
+        }
+        copyCancel.set(false);
+        copyRunning = true;
+        cancelSearch.setEnabled(true);
+        status.setText(Messages.HASHING);
+        fileIo.submit(() -> {
+            try {
+                boolean windows = PathStrings.isWindows();
+                List<String> lines = new ArrayList<>();
+                for (FileRow target : targets) {
+                    if (copyCancel.get()) {
+                        throw new CancellationException();
+                    }
+                    try {
+                        lines.add(FileDigests.sha1Hex(target.path(), copyCancel::get));
+                    } catch (CancellationException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        lines.add(Messages.HASH_UNREADABLE);
+                    }
+                }
+                if (copyCancel.get()) {
+                    throw new CancellationException();
+                }
+                String text = ListedPaths.joinLines(lines, windows);
+                SwingUtilities.invokeLater(() -> {
+                    java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                            .setContents(new StringSelection(text), null);
+                    status.setText(Messages.copiedLines(lines));
+                });
+            } catch (CancellationException e) {
+                SwingUtilities.invokeLater(() -> status.setText(Messages.HASH_CANCELLED));
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_OPEN_FILE + ": " + detail));
+            } finally {
+                copyRunning = false;
+            }
+        });
+    }
+
+    private void copyGav(FileRow fallback) {
+        List<FileRow> targets = selectedJars(fallback);
+        if (targets.isEmpty()) {
+            return;
+        }
+        copyCancel.set(false);
+        copyRunning = true;
+        cancelSearch.setEnabled(true);
+        status.setText(Messages.READING_GAV);
+        fileIo.submit(() -> {
+            try {
+                boolean windows = PathStrings.isWindows();
+                List<String> lines = new ArrayList<>();
+                for (FileRow target : targets) {
+                    if (copyCancel.get()) {
+                        throw new CancellationException();
+                    }
+                    try {
+                        lines.add(JarCoordinates.mavenGav(target.path()).orElse(Messages.GAV_MISSING));
+                    } catch (CancellationException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        lines.add(Messages.HASH_UNREADABLE);
+                    }
+                }
+                if (copyCancel.get()) {
+                    throw new CancellationException();
+                }
+                String text = ListedPaths.joinLines(lines, windows);
+                SwingUtilities.invokeLater(() -> {
+                    java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                            .setContents(new StringSelection(text), null);
+                    status.setText(Messages.copiedLines(lines));
+                });
+            } catch (CancellationException e) {
+                SwingUtilities.invokeLater(() -> status.setText(Messages.GAV_CANCELLED));
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_OPEN_FILE + ": " + detail));
+            } finally {
+                copyRunning = false;
+            }
+        });
+    }
+
+    private void copyNamePathSha1Gav(FileRow fallback) {
+        List<FileRow> targets = selectedFiles(fallback);
+        if (targets.isEmpty()) {
+            return;
+        }
+        copyCancel.set(false);
+        copyRunning = true;
+        cancelSearch.setEnabled(true);
+        status.setText(Messages.READING_FILE_INFO);
+        fileIo.submit(() -> {
+            try {
+                boolean windows = PathStrings.isWindows();
+                Path root = controller.currentPath();
+                List<String> lines = new ArrayList<>();
+                for (FileRow target : targets) {
+                    if (copyCancel.get()) {
+                        throw new CancellationException();
+                    }
+                    String name = ListedPaths.fileName(target.path());
+                    boolean directory = target.kind() == EntryKind.DIRECTORY;
+                    String path = ListedPaths.relativeFolderPath(root, target.path(), directory, windows);
+                    String sha1;
+                    try {
+                        sha1 = FileDigests.sha1Hex(target.path(), copyCancel::get);
+                    } catch (CancellationException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        sha1 = Messages.HASH_UNREADABLE;
+                    }
+                    String gav = "";
+                    if (JarCoordinates.isJar(target.path())) {
+                        try {
+                            gav = JarCoordinates.mavenGav(target.path()).orElse(Messages.GAV_MISSING);
+                        } catch (Exception e) {
+                            gav = Messages.HASH_UNREADABLE;
+                        }
+                    }
+                    lines.add(String.join("\t", name, path, sha1, gav));
+                }
+                if (copyCancel.get()) {
+                    throw new CancellationException();
+                }
+                String text = ListedPaths.joinLines(lines, windows);
+                SwingUtilities.invokeLater(() -> {
+                    java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                            .setContents(new StringSelection(text), null);
+                    status.setText(Messages.copied(lines.size()));
+                });
+            } catch (CancellationException e) {
+                SwingUtilities.invokeLater(() -> status.setText(Messages.FILE_INFO_CANCELLED));
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_OPEN_FILE + ": " + detail));
+            } finally {
+                copyRunning = false;
+            }
+        });
+    }
+
+    private List<FileRow> selectedFiles(FileRow fallback) {
+        List<FileRow> rows = selectedRows();
+        if (rows.isEmpty() && fallback != null) {
+            rows = List.of(fallback);
+        }
+        List<FileRow> files = new ArrayList<>();
+        for (FileRow row : rows) {
+            if (row.kind() != EntryKind.DIRECTORY) {
+                files.add(row);
+            }
+        }
+        return files;
+    }
+
+    private List<FileRow> selectedJars(FileRow fallback) {
+        List<FileRow> rows = selectedRows();
+        if (rows.isEmpty() && fallback != null) {
+            rows = List.of(fallback);
+        }
+        List<FileRow> jars = new ArrayList<>();
+        for (FileRow row : rows) {
+            if (JarCoordinates.isJar(row.path())) {
+                jars.add(row);
+            }
+        }
+        return jars;
     }
 
     private void cancelCurrent() {
