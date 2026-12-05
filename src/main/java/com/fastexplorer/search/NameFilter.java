@@ -12,7 +12,8 @@ import java.util.regex.Pattern;
  * Include and exclude patterns for file names and for folder names along a relative path.
  * Tokens are separated by comma, semicolon, or whitespace. A token with {@code *} or {@code ?}
  * is a wildcard; any other token is a case-insensitive substring. An empty include list matches
- * everything. A pattern that contains a slash is matched against the whole relative path.
+ * everything. A pattern that contains {@code /} or {@code \} is matched against the whole
+ * relative path; both separators are treated the same.
  */
 public final class NameFilter {
     private static final NameFilter ALL = new NameFilter(List.of(), List.of(), List.of(), List.of());
@@ -205,10 +206,23 @@ public final class NameFilter {
         private final Pattern regex;
 
         private Token(String lowerText) {
-            this.text = lowerText;
-            this.wildcard = lowerText.indexOf('*') >= 0 || lowerText.indexOf('?') >= 0;
-            this.path = lowerText.indexOf('/') >= 0 || lowerText.indexOf('\\') >= 0;
-            this.regex = wildcard ? Pattern.compile(regexBody(lowerText, path)) : null;
+            String normalized = normalizePattern(lowerText);
+            this.text = normalized;
+            this.wildcard = normalized.indexOf('*') >= 0 || normalized.indexOf('?') >= 0;
+            this.path = normalized.indexOf('/') >= 0;
+            this.regex = wildcard ? Pattern.compile(regexBody(normalized, path)) : null;
+        }
+
+        /** Accept {@code /} and {@code \} as the same path separator. */
+        private static String normalizePattern(String lowerText) {
+            String value = lowerText.replace('\\', '/');
+            while (value.startsWith("/")) {
+                value = value.substring(1);
+            }
+            while (value.endsWith("/") && !value.isEmpty()) {
+                value = value.substring(0, value.length() - 1);
+            }
+            return value;
         }
 
         private boolean matches(String lowerCandidate) {

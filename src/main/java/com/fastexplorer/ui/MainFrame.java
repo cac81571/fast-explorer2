@@ -102,12 +102,14 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private final HistoryField excludeExt = new HistoryField();
     private final HistoryField grepPattern = new HistoryField();
     private final JCheckBox grepRegex = new JCheckBox(Messages.GREP_REGEX, false);
+    private final JCheckBox grepApplyFilters = new JCheckBox(Messages.GREP_APPLY_FILTERS, false);
     private final JCheckBox searchSubfolders = new JCheckBox(Messages.SEARCH_SUBFOLDERS, true);
     private final JButton back = new JButton(Messages.BACK);
     private final JButton forward = new JButton(Messages.FORWARD);
     private final JButton up = new JButton(Messages.UP);
     private final JButton theme = new JButton();
     private final JButton cancelSearch = new JButton(Messages.CANCEL);
+    private final JButton cancelGrep = new JButton(Messages.CANCEL);
     private final JLabel error = new JLabel(" ");
     private final JLabel status = new JLabel(Messages.LOADING);
     private final FileTableModel model = new FileTableModel();
@@ -276,7 +278,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         tuneFields();
         applyBannerColors();
         updateThemeButton();
-        cancelSearch.setEnabled(false);
+        updateCancelEnabled();
         if (screenshotFile != null) {
             javax.swing.Timer giveUp = new javax.swing.Timer(20_000, e -> {
                 if (!captureScheduled) {
@@ -494,8 +496,23 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         grepRegex.setToolTipText(Messages.TIP_GREP_REGEX);
         grepRegex.setOpaque(false);
         grepRegex.setName("grepRegex");
+        grepApplyFilters.setToolTipText(Messages.TIP_GREP_APPLY_FILTERS);
+        grepApplyFilters.setOpaque(false);
+        grepApplyFilters.setName("grepApplyFilters");
+        grepApplyFilters.setSelected(config.grepApplyFilters());
+        grepApplyFilters.addActionListener(e -> {
+            config.setGrepApplyFilters(grepApplyFilters.isSelected());
+            try {
+                config.save();
+            } catch (IOException ignored) {
+                // The choice still applies for this session.
+            }
+        });
         JButton grepButton = new JButton(Messages.GREP);
         configureButton(grepButton, Messages.TIP_GREP, e -> startGrep(true));
+        configureButton(cancelGrep, Messages.TIP_CANCEL_GREP, e -> cancelGrepOnly());
+        cancelGrep.setEnabled(false);
+        cancelGrep.setName("cancelGrep");
         JLabel grepLabel = new JLabel(Messages.GREP_LABEL);
         JPanel grepRow = row();
         grepRow.add(grepLabel);
@@ -503,8 +520,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         grepRow.add(grepPattern);
         grepRow.add(Box.createHorizontalStrut(6));
         grepRow.add(grepRegex);
+        grepRow.add(Box.createHorizontalStrut(8));
+        grepRow.add(grepApplyFilters);
         grepRow.add(Box.createHorizontalStrut(6));
         grepRow.add(grepButton);
+        grepRow.add(Box.createHorizontalStrut(4));
+        grepRow.add(cancelGrep);
         grepRow.add(Box.createHorizontalGlue());
 
         patternGrid.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
@@ -838,7 +859,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
 
     private void showListing(Path directory, List<FileEntry> entries, LoadStatus loadStatus) {
         searchMode = false;
-        cancelSearch.setEnabled(false);
+        updateCancelEnabled();
         clearBanner();
         String parent = directory.toString();
         List<FileRow> rows = entries.stream()
@@ -1008,7 +1029,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             controller.cancel();
             searchMode = false;
             searchRenderTimer.stop();
-            cancelSearch.setEnabled(false);
+            updateCancelEnabled();
             cancelled = true;
         }
         if (grepMode) {
@@ -1217,12 +1238,14 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         if (remember) {
             inputHistory.remember(InputHistory.Bucket.GREP, pattern);
             grepPattern.setHistory(inputHistory.list(InputHistory.Bucket.GREP));
-            rememberPattern(includeFile, InputHistory.Bucket.INCLUDE_FILE);
-            rememberPattern(excludeFile, InputHistory.Bucket.EXCLUDE_FILE);
-            rememberPattern(includeDir, InputHistory.Bucket.INCLUDE_DIR);
-            rememberPattern(excludeDir, InputHistory.Bucket.EXCLUDE_DIR);
-            rememberPattern(includeExt, InputHistory.Bucket.EXTENSION);
-            rememberPattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION);
+            if (grepApplyFilters.isSelected()) {
+                rememberPattern(includeFile, InputHistory.Bucket.INCLUDE_FILE);
+                rememberPattern(excludeFile, InputHistory.Bucket.EXCLUDE_FILE);
+                rememberPattern(includeDir, InputHistory.Bucket.INCLUDE_DIR);
+                rememberPattern(excludeDir, InputHistory.Bucket.EXCLUDE_DIR);
+                rememberPattern(includeExt, InputHistory.Bucket.EXTENSION);
+                rememberPattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION);
+            }
         }
         if (grepMode) {
             cancelGrepProcess();
@@ -1232,21 +1255,22 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         tab.reset(root, pattern.trim(), true);
         grepCancel.set(false);
         grepMode = true;
-        cancelSearch.setEnabled(true);
+        updateCancelEnabled();
         status.setText(Messages.GREPPING);
-        ExtensionFilter filter = currentFilter();
+        boolean applyFilters = grepApplyFilters.isSelected();
+        ExtensionFilter filter = applyFilters ? currentFilter() : ExtensionFilter.all();
         RipgrepRunner.Options options = new RipgrepRunner.Options(
                 config.ripgrepPath(),
                 pattern.trim(),
                 grepRegex.isSelected(),
                 root,
                 searchSubfolders.isSelected(),
-                filter.extensions(),
-                filter.excluded(),
-                RipgrepRunner.splitTokens(includeFile.getText()),
-                RipgrepRunner.splitTokens(excludeFile.getText()),
-                RipgrepRunner.splitTokens(includeDir.getText()),
-                RipgrepRunner.splitTokens(excludeDir.getText()),
+                applyFilters ? filter.extensions() : List.of(),
+                applyFilters ? filter.excluded() : List.of(),
+                applyFilters ? RipgrepRunner.splitTokens(includeFile.getText()) : List.of(),
+                applyFilters ? RipgrepRunner.splitTokens(excludeFile.getText()) : List.of(),
+                applyFilters ? RipgrepRunner.splitTokens(includeDir.getText()) : List.of(),
+                applyFilters ? RipgrepRunner.splitTokens(excludeDir.getText()) : List.of(),
                 config.settings().searchMaxResults());
         long started = System.currentTimeMillis();
         GrepResultTab jobTab = tab;
@@ -1295,7 +1319,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                         jobTab.complete(elapsed, truncated);
                         grepMode = false;
                         grepProcess[0] = null;
-                        cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+                        updateCancelEnabled();
                         if (selectedGrepTab() == jobTab) {
                             status.setText(grepStatusLine(jobTab));
                         }
@@ -1309,7 +1333,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                         jobTab.complete(elapsed, false);
                         grepMode = false;
                         grepProcess[0] = null;
-                        cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+                        updateCancelEnabled();
                         status.setText(Messages.GREP_CANCELLED);
                     }
                 });
@@ -1319,7 +1343,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                     flush.stop();
                     grepMode = false;
                     grepProcess[0] = null;
-                    cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+                    updateCancelEnabled();
                     showBanner(Messages.ERR_RIPGREP + ": " + detail);
                 });
             }
@@ -1335,10 +1359,24 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         grepMode = false;
     }
 
+    private void cancelGrepOnly() {
+        if (!grepMode) {
+            return;
+        }
+        cancelGrepProcess();
+        updateCancelEnabled();
+        status.setText(Messages.GREP_CANCELLED);
+    }
+
+    private void updateCancelEnabled() {
+        cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning || grepMode);
+        cancelGrep.setEnabled(grepMode);
+    }
+
     private void cancelGrepIfClosing(GrepResultTab tab) {
         if (tab == activeGrep && grepMode) {
             cancelGrepProcess();
-            cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
+            updateCancelEnabled();
             status.setText(Messages.GREP_CANCELLED);
         }
     }
@@ -1348,7 +1386,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             controller.cancel();
             searchMode = false;
             searchRenderTimer.stop();
-            cancelSearch.setEnabled(false);
+            updateCancelEnabled();
             status.setText(Messages.CANCELLED);
         }
     }
@@ -1724,7 +1762,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
         copyCancel.set(false);
         copyRunning = true;
-        cancelSearch.setEnabled(true);
+        updateCancelEnabled();
         status.setText(Messages.HASHING);
         fileIo.submit(() -> {
             try {
@@ -1769,7 +1807,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
         copyCancel.set(false);
         copyRunning = true;
-        cancelSearch.setEnabled(true);
+        updateCancelEnabled();
         status.setText(Messages.READING_GAV);
         fileIo.submit(() -> {
             try {
@@ -1814,7 +1852,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
         copyCancel.set(false);
         copyRunning = true;
-        cancelSearch.setEnabled(true);
+        updateCancelEnabled();
         status.setText(Messages.READING_FILE_INFO);
         fileIo.submit(() -> {
             try {
@@ -1900,9 +1938,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             return;
         }
         if (grepMode) {
-            cancelGrepProcess();
-            cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning);
-            status.setText(Messages.GREP_CANCELLED);
+            cancelGrepOnly();
             return;
         }
         // Search cancel must not be skipped when an index job is also running.
@@ -1922,7 +1958,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                         true,
                         config.settings().searchMaxResults());
             }
-            cancelSearch.setEnabled(false);
+            updateCancelEnabled();
             status.setText(Messages.CANCELLED);
             controller.cancelAndReload();
             return;
@@ -2123,7 +2159,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
         copyCancel.set(false);
         copyRunning = true;
-        cancelSearch.setEnabled(true);
+        updateCancelEnabled();
         String name = row.name();
         status.setText(Messages.copying(name, 0, Math.max(0, row.size())));
         fileIo.submit(() -> {
@@ -2269,7 +2305,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
         searchMode = false;
         searchRenderTimer.stop();
-        cancelSearch.setEnabled(false);
+        updateCancelEnabled();
         clearBanner();
         status.setText(Messages.LOADING);
         setTitle(Messages.APP_NAME + " — " + directory);
@@ -2323,7 +2359,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         activeSearch = openNewSearchTab();
         activeSearch.reset(pendingSearchFilter, controller.currentPath());
         searchMode = true;
-        cancelSearch.setEnabled(true);
+        updateCancelEnabled();
         clearBanner();
         status.setText(activeSearch.statusLine(config.settings().searchMaxResults()));
         if (!searchRenderTimer.isRunning()) {
@@ -2363,7 +2399,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             return;
         }
         activeSearch.updateProgress(scannedDirs, errors, elapsedMillis);
-        cancelSearch.setEnabled(false);
+        updateCancelEnabled();
         searchRenderTimer.stop();
         searchMode = false;
         renderActiveSearch(true);

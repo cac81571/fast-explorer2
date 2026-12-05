@@ -36,6 +36,7 @@ public final class AppConfig {
     private int indexMaxDepth = 0;
     private boolean relativePaths = true;
     private boolean searchSubfolders = true;
+    private boolean grepApplyFilters;
     private String externalEditor = "";
     private String ripgrepPath = "";
 
@@ -82,6 +83,8 @@ public final class AppConfig {
                     properties.getProperty("path.display", "relative").trim());
             config.searchSubfolders = !"false".equalsIgnoreCase(
                     properties.getProperty("search.subfolders", "true").trim());
+            config.grepApplyFilters = "true".equalsIgnoreCase(
+                    properties.getProperty("grep.apply.filters", "false").trim());
             config.externalEditor = properties.getProperty("external.editor", "").trim();
             config.ripgrepPath = properties.getProperty("ripgrep.path", "").trim();
         } else {
@@ -151,6 +154,14 @@ public final class AppConfig {
 
     public void setSearchSubfolders(boolean searchSubfolders) {
         this.searchSubfolders = searchSubfolders;
+    }
+
+    public boolean grepApplyFilters() {
+        return grepApplyFilters;
+    }
+
+    public void setGrepApplyFilters(boolean grepApplyFilters) {
+        this.grepApplyFilters = grepApplyFilters;
     }
 
     public String externalEditor() {
@@ -281,6 +292,9 @@ public final class AppConfig {
                 # サブフォルダも検索する
                 search.subfolders=%s
 
+                # Grep で上の検索条件（含める／除外）を使う
+                grep.apply.filters=%s
+
                 # 外部エディタの実行ファイル。右クリックの「外部エディタで開く」で使います
                 external.editor=%s
 
@@ -302,6 +316,7 @@ public final class AppConfig {
                 indexMaxDepth,
                 relativePaths ? "relative" : "absolute",
                 searchSubfolders,
+                grepApplyFilters,
                 escapeProperty(externalEditor),
                 escapeProperty(ripgrepPath));
         try (Writer writer = Files.newBufferedWriter(configFile, StandardCharsets.UTF_8)) {

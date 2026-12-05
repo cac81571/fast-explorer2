@@ -61,6 +61,19 @@ class NameFilterTest {
     }
 
     @Test
+    void backslashAndForwardSlashAreInterchangeableInDirPatterns() {
+        NameFilter forward = NameFilter.parse("", "", "src/main", "vendor\\*");
+        NameFilter back = NameFilter.parse("", "", "src\\main", "vendor/*");
+        assertTrue(forward.accepts("src/main", "App.java", EntryKind.FILE));
+        assertTrue(back.accepts("src/main", "App.java", EntryKind.FILE));
+        assertTrue(forward.accepts("src\\main", "App.java", EntryKind.FILE));
+        assertTrue(back.accepts("src\\main", "App.java", EntryKind.FILE));
+        assertTrue(forward.excludesDirectory("vendor", "leftpad"));
+        assertTrue(back.excludesDirectory("vendor", "leftpad"));
+        assertFalse(back.accepts("src", "App.java", EntryKind.FILE));
+    }
+
+    @Test
     void fileExcludeDoesNotHideDirectories() {
         NameFilter filter = NameFilter.parse("", "*.log", "", "");
         assertFalse(filter.acceptsFileName("app.log"));
