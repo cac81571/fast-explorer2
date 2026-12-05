@@ -23,6 +23,7 @@ class RipgrepRunnerTest {
                 Path.of("D:/data"),
                 false,
                 List.of("java", ".xml"),
+                List.of("class"),
                 List.of("Report"),
                 List.of("*.tmp"),
                 List.of("src"),
@@ -36,6 +37,7 @@ class RipgrepRunnerTest {
         assertTrue(command.contains("1"));
         assertTrue(command.contains("*.java"));
         assertTrue(command.contains("*.xml"));
+        assertTrue(command.contains("!*.class"));
         // Extensions present → file includes are applied in the post-filter, not as OR globs.
         assertFalse(command.contains("*Report*"));
         assertTrue(command.contains("!*.tmp"));
@@ -55,6 +57,7 @@ class RipgrepRunnerTest {
                 Path.of("/tmp"),
                 true,
                 List.of(),
+                List.of(),
                 List.of("report", "*.md"),
                 List.of(),
                 List.of(),
@@ -73,6 +76,7 @@ class RipgrepRunnerTest {
                 true,
                 Path.of("/tmp"),
                 true,
+                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),

@@ -33,10 +33,8 @@ import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
@@ -47,7 +45,6 @@ import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
-import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
@@ -101,16 +98,11 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private final HistoryField excludeFile = new HistoryField();
     private final HistoryField includeDir = new HistoryField();
     private final HistoryField excludeDir = new HistoryField();
-    private final HistoryField extensions = new HistoryField();
+    private final HistoryField includeExt = new HistoryField();
+    private final HistoryField excludeExt = new HistoryField();
     private final HistoryField grepPattern = new HistoryField();
     private final JCheckBox grepRegex = new JCheckBox(Messages.GREP_REGEX, false);
-    private final JComboBox<String> extensionPreset = new JComboBox<>();
-    private final JRadioButton pathRelative = new JRadioButton(Messages.PATH_RELATIVE);
-    private final JRadioButton pathAbsolute = new JRadioButton(Messages.PATH_ABSOLUTE);
-    private final JCheckBox includeFolders = new JCheckBox(Messages.EXT_INCLUDE_FOLDERS, false);
     private final JCheckBox searchSubfolders = new JCheckBox(Messages.SEARCH_SUBFOLDERS, true);
-    private final JCheckBox searchUseIndex = new JCheckBox(Messages.SEARCH_USE_INDEX, true);
-    private final JLabel indexCreated = new JLabel(" ");
     private final JButton back = new JButton(Messages.BACK);
     private final JButton forward = new JButton(Messages.FORWARD);
     private final JButton up = new JButton(Messages.UP);
@@ -138,7 +130,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private boolean dark;
     private boolean captureScheduled;
     private boolean screenshotSearchStarted;
-    private boolean suppressExtensionEvents;
     /** True while the address bar is updated by the UI (tab sync / location), not by the user. */
     private boolean suppressAddressNavigate;
     private boolean openingInitial;
@@ -447,45 +438,11 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         wirePattern(excludeFile, InputHistory.Bucket.EXCLUDE_FILE, Messages.EXCLUDE_FILE_PLACEHOLDER, Messages.TIP_EXCLUDE_FILE, "excludeFile");
         wirePattern(includeDir, InputHistory.Bucket.INCLUDE_DIR, Messages.INCLUDE_DIR_PLACEHOLDER, Messages.TIP_INCLUDE_DIR, "includeDir");
         wirePattern(excludeDir, InputHistory.Bucket.EXCLUDE_DIR, Messages.EXCLUDE_DIR_PLACEHOLDER, Messages.TIP_EXCLUDE_DIR, "excludeDir");
+        wirePattern(includeExt, InputHistory.Bucket.EXTENSION, Messages.INCLUDE_EXT_PLACEHOLDER, Messages.TIP_INCLUDE_EXT, "includeExt");
+        wirePattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION, Messages.EXCLUDE_EXT_PLACEHOLDER, Messages.TIP_EXCLUDE_EXT, "excludeExt");
         JButton searchButton = new JButton(Messages.SEARCH);
         configureButton(searchButton, Messages.TIP_SEARCH, e -> startSearch(true));
         configureButton(cancelSearch, Messages.TIP_CANCEL, e -> cancelCurrent());
-        ButtonGroup pathDisplayGroup = new ButtonGroup();
-        pathDisplayGroup.add(pathRelative);
-        pathDisplayGroup.add(pathAbsolute);
-        pathRelative.setName("pathRelative");
-        pathAbsolute.setName("pathAbsolute");
-        pathRelative.setToolTipText(Messages.TIP_PATH_DISPLAY);
-        pathAbsolute.setToolTipText(Messages.TIP_PATH_DISPLAY);
-        pathRelative.setOpaque(false);
-        pathAbsolute.setOpaque(false);
-        pathRelative.setSelected(config.relativePaths());
-        pathAbsolute.setSelected(!config.relativePaths());
-        java.awt.event.ActionListener pathDisplayListener = e -> {
-            config.setRelativePaths(pathRelative.isSelected());
-            try {
-                config.save();
-            } catch (IOException ignored) {
-                // The choice still applies for this session.
-            }
-            rerenderAllSearchTabs();
-            rerenderAllGrepTabs();
-        };
-        pathRelative.addActionListener(pathDisplayListener);
-        pathAbsolute.addActionListener(pathDisplayListener);
-        JPanel patternGrid = new JPanel(new GridBagLayout());
-        patternGrid.setOpaque(false);
-        patternGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
-        addPattern(patternGrid, 0, 0, Messages.INCLUDE_FILE, includeFile);
-        addPattern(patternGrid, 0, 2, Messages.EXCLUDE_FILE, excludeFile);
-        GridBagConstraints buttons = patternConstraints(4, 0, 0);
-        buttons.fill = GridBagConstraints.NONE;
-        buttons.insets = new Insets(0, 4, 4, 0);
-        patternGrid.add(searchButton, buttons);
-        buttons.gridx = 5;
-        patternGrid.add(cancelSearch, buttons);
-        addPattern(patternGrid, 1, 0, Messages.INCLUDE_DIR, includeDir);
-        addPattern(patternGrid, 1, 2, Messages.EXCLUDE_DIR, excludeDir);
         searchSubfolders.setToolTipText(Messages.TIP_SEARCH_SUBFOLDERS);
         searchSubfolders.setOpaque(false);
         searchSubfolders.setName("searchSubfolders");
@@ -498,72 +455,22 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 // The choice still applies for this session.
             }
         });
-        GridBagConstraints subfolders = patternConstraints(4, 1, 0);
-        subfolders.gridwidth = 2;
-        subfolders.fill = GridBagConstraints.NONE;
-        subfolders.insets = new Insets(0, 4, 4, 0);
-        patternGrid.add(searchSubfolders, subfolders);
-        searchUseIndex.setToolTipText(Messages.TIP_SEARCH_USE_INDEX);
-        searchUseIndex.setOpaque(false);
-        searchUseIndex.setName("searchUseIndex");
-        searchUseIndex.setSelected(config.searchUseIndex());
-        searchUseIndex.addActionListener(e -> {
-            config.setSearchUseIndex(searchUseIndex.isSelected());
-            try {
-                config.save();
-            } catch (IOException ignored) {
-                // The choice still applies for this session.
-            }
-        });
-        indexCreated.setName("indexCreated");
-        indexCreated.setOpaque(false);
-        indexCreated.setText(Messages.INDEX_NONE);
-        JLabel extensionLabel = new JLabel(Messages.EXT_LABEL);
-        extensions.setPlaceholder(Messages.EXT_PLACEHOLDER);
-        extensions.setToolTipText(Messages.TIP_EXT);
-        extensions.setName("extensionFilter");
-        extensions.setHistory(inputHistory.list(InputHistory.Bucket.EXTENSION));
-        extensions.setOnDelete(value -> deleteHistory(InputHistory.Bucket.EXTENSION, value, extensions));
-        extensions.addActionListener(event -> {
-            if (SearchTriggers.enterInClosedField(
-                    event, extensions.isAdjusting(), extensions.isPopupVisible(), extensions.consumeEnterCommit())) {
-                startSearch(true);
-            }
-        });
-        includeFolders.setToolTipText(Messages.TIP_EXT_FOLDERS);
-        includeFolders.setOpaque(false);
-        includeFolders.setName("includeFolders");
-        // Enter must not activate a default button; only Space (and click) toggles.
-        Object toggle = includeFolders.getInputMap(JComponent.WHEN_FOCUSED)
-                .get(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0));
-        if (toggle != null) {
-            includeFolders.getInputMap(JComponent.WHEN_FOCUSED)
-                    .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), toggle);
-        }
-        fillExtensionPresets();
-        extensionPreset.setName("extensionPreset");
-        extensionPreset.addActionListener(e -> applyExtensionPreset());
-
-        JLabel pathDisplayLabel = new JLabel(Messages.PATH_DISPLAY_LABEL);
-        pathDisplayLabel.setLabelFor(pathRelative);
-        JPanel extensionRow = row();
-        extensionRow.add(extensionLabel);
-        extensionRow.add(Box.createHorizontalStrut(6));
-        extensionRow.add(extensions);
-        extensionRow.add(Box.createHorizontalStrut(6));
-        extensionRow.add(extensionPreset);
-        extensionRow.add(Box.createHorizontalStrut(8));
-        extensionRow.add(includeFolders);
-        extensionRow.add(Box.createHorizontalGlue());
-        extensionRow.add(Box.createHorizontalStrut(12));
-        extensionRow.add(searchUseIndex);
-        extensionRow.add(Box.createHorizontalStrut(8));
-        extensionRow.add(indexCreated);
-        extensionRow.add(Box.createHorizontalStrut(12));
-        extensionRow.add(pathDisplayLabel);
-        extensionRow.add(Box.createHorizontalStrut(6));
-        extensionRow.add(pathRelative);
-        extensionRow.add(pathAbsolute);
+        JPanel patternGrid = new JPanel(new GridBagLayout());
+        patternGrid.setOpaque(false);
+        patternGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
+        addFilterRow(patternGrid, 0, Messages.INCLUDE_ROW, includeFile, includeDir, includeExt);
+        GridBagConstraints includeButtons = patternConstraints(4, 0, 0);
+        includeButtons.fill = GridBagConstraints.NONE;
+        includeButtons.insets = new Insets(0, 4, 4, 0);
+        patternGrid.add(searchButton, includeButtons);
+        includeButtons.gridx = 5;
+        patternGrid.add(cancelSearch, includeButtons);
+        addFilterRow(patternGrid, 1, Messages.EXCLUDE_ROW, excludeFile, excludeDir, excludeExt);
+        GridBagConstraints excludeExtras = patternConstraints(4, 1, 0);
+        excludeExtras.gridwidth = 2;
+        excludeExtras.fill = GridBagConstraints.NONE;
+        excludeExtras.insets = new Insets(0, 4, 4, 0);
+        patternGrid.add(searchSubfolders, excludeExtras);
 
         error.setOpaque(true);
         error.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
@@ -600,14 +507,32 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         grepRow.add(grepButton);
         grepRow.add(Box.createHorizontalGlue());
 
-        box.add(patternGrid);
+        patternGrid.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+        grepRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+
+        JPanel searchGroup = titledGroup(Messages.SEARCH_GROUP);
+        searchGroup.add(patternGrid);
+
+        JPanel grepGroup = titledGroup(Messages.GREP_GROUP);
+        grepGroup.add(grepRow);
+
+        box.add(searchGroup);
         box.add(Box.createVerticalStrut(6));
-        box.add(extensionRow);
-        box.add(Box.createVerticalStrut(6));
-        box.add(grepRow);
+        box.add(grepGroup);
         box.add(Box.createVerticalStrut(6));
         box.add(error);
         return box;
+    }
+
+    private static JPanel titledGroup(String title) {
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setOpaque(false);
+        panel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder(title),
+                BorderFactory.createEmptyBorder(2, 6, 4, 6)));
+        return panel;
     }
 
     private JPanel statusBar() {
@@ -867,26 +792,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         int fieldHeight = Math.max(address.getPreferredSize().height, includeFile.getPreferredSize().height);
         address.setMinimumSize(new Dimension(160, fieldHeight));
         address.setMaximumSize(new Dimension(Integer.MAX_VALUE, fieldHeight));
-        for (HistoryField field : List.of(includeFile, excludeFile, includeDir, excludeDir)) {
+        for (HistoryField field : List.of(
+                includeFile, excludeFile, includeDir, excludeDir, includeExt, excludeExt)) {
             field.setMinimumSize(new Dimension(120, fieldHeight));
             field.setPreferredSize(new Dimension(220, fieldHeight));
             field.setMaximumSize(new Dimension(Integer.MAX_VALUE, fieldHeight));
         }
-        for (JRadioButton pathStyle : List.of(pathRelative, pathAbsolute)) {
-            Dimension pathSize = pathStyle.getPreferredSize();
-            pathStyle.setMinimumSize(pathSize);
-            pathStyle.setMaximumSize(pathSize);
-        }
-        extensions.setMinimumSize(new Dimension(160, fieldHeight));
-        extensions.setPreferredSize(new Dimension(220, fieldHeight));
-        extensions.setMaximumSize(new Dimension(280, fieldHeight));
-        int presetHeight = Math.max(fieldHeight, extensionPreset.getPreferredSize().height);
-        extensionPreset.setMinimumSize(new Dimension(96, presetHeight));
-        extensionPreset.setPreferredSize(new Dimension(120, presetHeight));
-        extensionPreset.setMaximumSize(new Dimension(160, presetHeight));
-        Dimension folderSize = includeFolders.getPreferredSize();
-        includeFolders.setMinimumSize(folderSize);
-        includeFolders.setMaximumSize(folderSize);
         address.setAlignmentX(Component.LEFT_ALIGNMENT);
         includeFile.setAlignmentX(Component.LEFT_ALIGNMENT);
     }
@@ -976,7 +887,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         Path root = activeSearch.root() != null ? activeSearch.root() : controller.currentPath();
         activeSearch.renderTable(
                 root,
-                config.relativePaths(),
+                true,
                 config.settings().searchMaxResults());
         if (selectedSearchTab() == activeSearch || tabs.getSelectedComponent() == activeSearch.tabComponent()) {
             status.setText(activeSearch.statusLine(config.settings().searchMaxResults()));
@@ -985,10 +896,9 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
 
     private void rerenderAllSearchTabs() {
         int cap = config.settings().searchMaxResults();
-        boolean relative = config.relativePaths();
         forEachSearchTab(tab -> {
             Path root = tab.root() != null ? tab.root() : controller.currentPath();
-            tab.renderTable(root, relative, cap);
+            tab.renderTable(root, true, cap);
         });
         refreshStatusForSelectedTab();
     }
@@ -1024,11 +934,10 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     }
 
     private void rerenderAllGrepTabs() {
-        boolean relative = config.relativePaths();
         for (int i = 0; i < tabs.getTabCount(); i++) {
             GrepResultTab tab = GrepResultTab.fromComponent(tabs.getComponentAt(i));
             if (tab != null) {
-                tab.setRelativePaths(relative);
+                tab.setRelativePaths(true);
             }
         }
         refreshStatusForSelectedTab();
@@ -1312,15 +1221,15 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             rememberPattern(excludeFile, InputHistory.Bucket.EXCLUDE_FILE);
             rememberPattern(includeDir, InputHistory.Bucket.INCLUDE_DIR);
             rememberPattern(excludeDir, InputHistory.Bucket.EXCLUDE_DIR);
-            inputHistory.remember(InputHistory.Bucket.EXTENSION, extensions.getText());
-            extensions.setHistory(inputHistory.list(InputHistory.Bucket.EXTENSION));
+            rememberPattern(includeExt, InputHistory.Bucket.EXTENSION);
+            rememberPattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION);
         }
         if (grepMode) {
             cancelGrepProcess();
         }
         GrepResultTab tab = openNewGrepTab();
         activeGrep = tab;
-        tab.reset(root, pattern.trim(), config.relativePaths());
+        tab.reset(root, pattern.trim(), true);
         grepCancel.set(false);
         grepMode = true;
         cancelSearch.setEnabled(true);
@@ -1333,6 +1242,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 root,
                 searchSubfolders.isSelected(),
                 filter.extensions(),
+                filter.excluded(),
                 RipgrepRunner.splitTokens(includeFile.getText()),
                 RipgrepRunner.splitTokens(excludeFile.getText()),
                 RipgrepRunner.splitTokens(includeDir.getText()),
@@ -1553,13 +1463,22 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         field.setHistory(inputHistory.list(bucket));
     }
 
-    private static void addPattern(JPanel grid, int row, int labelColumn, String label, HistoryField field) {
+    private static void addFilterRow(
+            JPanel grid,
+            int row,
+            String label,
+            HistoryField file,
+            HistoryField dir,
+            HistoryField ext
+    ) {
         JLabel caption = new JLabel(label);
-        if (field.getEditor().getEditorComponent() instanceof java.awt.Component editor) {
+        if (file.getEditor().getEditorComponent() instanceof Component editor) {
             caption.setLabelFor(editor);
         }
-        grid.add(caption, patternConstraints(labelColumn, row, 0, GridBagConstraints.NONE));
-        grid.add(field, patternConstraints(labelColumn + 1, row, 1, GridBagConstraints.HORIZONTAL));
+        grid.add(caption, patternConstraints(0, row, 0, GridBagConstraints.NONE));
+        grid.add(file, patternConstraints(1, row, 1, GridBagConstraints.HORIZONTAL));
+        grid.add(dir, patternConstraints(2, row, 1, GridBagConstraints.HORIZONTAL));
+        grid.add(ext, patternConstraints(3, row, 1, GridBagConstraints.HORIZONTAL));
     }
 
     private static GridBagConstraints patternConstraints(int x, int y, double weightX, int fill) {
@@ -1581,7 +1500,9 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         return includeFile.isFocusOwner()
                 || excludeFile.isFocusOwner()
                 || includeDir.isFocusOwner()
-                || excludeDir.isFocusOwner();
+                || excludeDir.isFocusOwner()
+                || includeExt.isFocusOwner()
+                || excludeExt.isFocusOwner();
     }
 
     private NameFilter currentNames() {
@@ -1998,7 +1919,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 Path root = activeSearch.root() != null ? activeSearch.root() : controller.currentPath();
                 activeSearch.renderTable(
                         root,
-                        config.relativePaths(),
+                        true,
                         config.settings().searchMaxResults());
             }
             cancelSearch.setEnabled(false);
@@ -2040,7 +1961,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         excludeFile.setHistory(List.of());
         includeDir.setHistory(List.of());
         excludeDir.setHistory(List.of());
-        extensions.setHistory(List.of());
+        includeExt.setHistory(List.of());
+        excludeExt.setHistory(List.of());
         grepPattern.setHistory(List.of());
         favorites.clearFilterHistory();
         status.setText("入力履歴を消去しました");
@@ -2296,30 +2218,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
 
     private void refreshIndex() {
         indexPanel.setRecords(indexCatalog.list());
-        updateIndexCreatedLabel(controller.currentPath());
-    }
-
-    private void updateIndexCreatedLabel(Path directory) {
-        if (directory == null) {
-            indexCreated.setText(Messages.INDEX_NONE);
-            indexCreated.setToolTipText(null);
-            return;
-        }
-        try {
-            var covering = indexCatalog.findCovering(PathStrings.cacheKey(directory));
-            if (covering.isEmpty()) {
-                indexCreated.setText(Messages.INDEX_NONE);
-                indexCreated.setToolTipText(null);
-                return;
-            }
-            IndexRecord record = covering.get();
-            long created = IndexCatalog.createdAt(record);
-            indexCreated.setText(Messages.indexCreated(Formatters.time(created)));
-            indexCreated.setToolTipText(record.displayPath());
-        } catch (RuntimeException e) {
-            indexCreated.setText(Messages.INDEX_NONE);
-            indexCreated.setToolTipText(null);
-        }
     }
 
     private void openIndexedFolder(IndexRecord record) {
@@ -2384,7 +2282,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         forward.setEnabled(canForward);
         up.setEnabled(canUp);
         setTitle(Messages.APP_NAME + " — " + displayPath);
-        updateIndexCreatedLabel(controller.currentPath());
     }
 
     @Override
@@ -2485,22 +2382,15 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             rememberPattern(excludeFile, InputHistory.Bucket.EXCLUDE_FILE);
             rememberPattern(includeDir, InputHistory.Bucket.INCLUDE_DIR);
             rememberPattern(excludeDir, InputHistory.Bucket.EXCLUDE_DIR);
-            inputHistory.remember(InputHistory.Bucket.EXTENSION, extensions.getText());
-            extensions.setHistory(inputHistory.list(InputHistory.Bucket.EXTENSION));
-            config.rememberExtensions(extensions.getText());
-            try {
-                config.save();
-            } catch (IOException ignored) {
-                // The search still runs. The recent list is kept for this session.
-            }
-            fillExtensionPresets();
+            rememberPattern(includeExt, InputHistory.Bucket.EXTENSION);
+            rememberPattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION);
         }
         pendingSearchFilter = currentFilter();
         controller.search(
                 currentNames(),
                 pendingSearchFilter,
                 searchSubfolders.isSelected(),
-                searchUseIndex.isSelected());
+                true);
     }
 
     private void renderBrowse() {
@@ -2520,61 +2410,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     }
 
     private ExtensionFilter currentFilter() {
-        return ExtensionFilter.parse(extensions.getText(), includeFolders.isSelected());
+        return ExtensionFilter.parse(includeExt.getText(), excludeExt.getText());
     }
-
-    private void applyExtensionPreset() {
-        if (suppressExtensionEvents) {
-            return;
-        }
-        String selected = extensionPreset.getSelectedItem() instanceof String text ? text : "";
-        String value = presetValue(selected);
-        if (value == null) {
-            return;
-        }
-        suppressExtensionEvents = true;
-        extensions.setText(value);
-        suppressExtensionEvents = false;
-    }
-
-    private String presetValue(String selected) {
-        if (selected == null || selected.equals(Messages.EXT_PRESET_ALL)) {
-            return "";
-        }
-        for (String[] preset : EXTENSION_PRESETS) {
-            if (preset[0].equals(selected)) {
-                return preset[1];
-            }
-        }
-        if (selected.startsWith(Messages.EXT_RECENT_PREFIX)) {
-            return selected.substring(Messages.EXT_RECENT_PREFIX.length());
-        }
-        return null;
-    }
-
-    private void fillExtensionPresets() {
-        java.awt.event.ActionListener[] listeners = extensionPreset.getActionListeners();
-        for (java.awt.event.ActionListener listener : listeners) {
-            extensionPreset.removeActionListener(listener);
-        }
-        extensionPreset.removeAllItems();
-        for (String[] preset : EXTENSION_PRESETS) {
-            extensionPreset.addItem(preset[0]);
-        }
-        for (String recent : config.recentExtensions()) {
-            extensionPreset.addItem(Messages.EXT_RECENT_PREFIX + recent);
-        }
-        extensionPreset.setSelectedIndex(0);
-        for (java.awt.event.ActionListener listener : listeners) {
-            extensionPreset.addActionListener(listener);
-        }
-    }
-
-    private static final String[][] EXTENSION_PRESETS = {
-            {Messages.EXT_PRESET_ALL, ""},
-            {Messages.EXT_PRESET_DOCS, "txt, md, pdf, doc, docx"},
-            {Messages.EXT_PRESET_SHEETS, "csv, xls, xlsx"},
-            {Messages.EXT_PRESET_IMAGES, "jpg, jpeg, png, gif, webp"},
-            {Messages.EXT_PRESET_SOURCE, "java, xml, json, yml, properties"}
-    };
 }

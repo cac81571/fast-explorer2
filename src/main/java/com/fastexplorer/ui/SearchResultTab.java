@@ -1,6 +1,7 @@
 package com.fastexplorer.ui;
 
 import com.fastexplorer.Messages;
+import com.fastexplorer.model.EntryKind;
 import com.fastexplorer.model.SearchHit;
 import com.fastexplorer.search.ExtensionFilter;
 import com.fastexplorer.util.ListedPaths;
@@ -163,7 +164,7 @@ public final class SearchResultTab {
         List<FileRow> rows = hits.stream()
                 .map(hit -> new FileRow(
                         hit.name(),
-                        locationText(root, hit.path(), relativePaths),
+                        locationText(root, hit.path(), hit.kind(), relativePaths),
                         hit.kind(),
                         hit.size(),
                         hit.modifiedEpochMillis(),
@@ -231,10 +232,13 @@ public final class SearchResultTab {
         }
     }
 
-    private static String locationText(Path root, Path path, boolean relative) {
+    private static String locationText(Path root, Path path, EntryKind kind, boolean relative) {
+        boolean directory = kind == EntryKind.DIRECTORY;
+        boolean windows = com.fastexplorer.util.PathStrings.isWindows();
         if (relative && root != null) {
-            return ListedPaths.relativeDisplay(root, path, com.fastexplorer.util.PathStrings.isWindows());
+            return ListedPaths.relativeFolderPath(root, path, directory, windows);
         }
-        return ListedPaths.fullDisplay(path);
+        Path folder = directory ? path : path.getParent();
+        return folder == null ? "" : ListedPaths.fullDisplay(folder);
     }
 }

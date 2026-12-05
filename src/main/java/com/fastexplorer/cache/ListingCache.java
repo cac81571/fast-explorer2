@@ -192,7 +192,6 @@ public final class ListingCache implements AutoCloseable {
         int capped = Math.max(1, Math.min(limit, 100_000));
         String pattern = PathStrings.toContainsLikePattern(query);
         String childLike = PathStrings.childPrefixLike(rootKey);
-        List<String> extensions = effective.extensionsForQuery();
         StringBuilder sql = new StringBuilder("""
                 SELECT dir_key, name, entry_kind, byte_size, modified_at
                 FROM file_entry
@@ -203,22 +202,7 @@ public final class ListingCache implements AutoCloseable {
         } else {
             sql.append(" AND dir_key = ?");
         }
-        if (!extensions.isEmpty()) {
-            sql.append(" AND (entry_kind <> 'DIRECTORY' AND ext IN (");
-            for (int i = 0; i < extensions.size(); i++) {
-                if (i > 0) {
-                    sql.append(", ");
-                }
-                sql.append('?');
-            }
-            sql.append(')');
-            if (effective.includeFolders()) {
-                sql.append(" OR entry_kind = 'DIRECTORY'");
-            }
-            sql.append(')');
-        } else if (!effective.includeFolders()) {
-            sql.append(" AND entry_kind <> 'DIRECTORY'");
-        }
+        appendExtensionSql(sql, effective);
         sql.append(" ORDER BY name_lower, dir_key LIMIT ?");
         synchronized (lock) {
             try (PreparedStatement ps = connection.prepareStatement(sql.toString())) {
@@ -228,9 +212,7 @@ public final class ListingCache implements AutoCloseable {
                 if (includeSubfolders) {
                     ps.setString(index++, childLike);
                 }
-                for (String extension : extensions) {
-                    ps.setString(index++, extension);
-                }
+                index = bindExtensions(ps, index, effective);
                 ps.setInt(index, capped);
                 return readHits(ps, rootKey, null);
             } catch (SQLException e) {
@@ -259,7 +241,6 @@ public final class ListingCache implements AutoCloseable {
         ExtensionFilter effective = filter == null ? ExtensionFilter.all() : filter;
         int capped = Math.max(1, Math.min(limit, 100_000));
         String childLike = PathStrings.childPrefixLike(rootKey);
-        List<String> extensions = effective.extensionsForQuery();
         List<String> includeLikes = effectiveNames.fileIncludeLikes();
         List<String> excludeLikes = effectiveNames.fileExcludeLikes();
         String includeDir = effectiveNames.directoryIncludeRegex();
@@ -294,22 +275,7 @@ public final class ListingCache implements AutoCloseable {
             sql.append("))");
         }
         appendDirectorySql(sql, includeDir, excludeDir);
-        if (!extensions.isEmpty()) {
-            sql.append(" AND (entry_kind <> 'DIRECTORY' AND ext IN (");
-            for (int i = 0; i < extensions.size(); i++) {
-                if (i > 0) {
-                    sql.append(", ");
-                }
-                sql.append('?');
-            }
-            sql.append(')');
-            if (effective.includeFolders()) {
-                sql.append(" OR entry_kind = 'DIRECTORY'");
-            }
-            sql.append(')');
-        } else if (!effective.includeFolders()) {
-            sql.append(" AND entry_kind <> 'DIRECTORY'");
-        }
+        appendExtensionSql(sql, effective);
         sql.append(" ORDER BY name_lower, dir_key LIMIT ?");
         synchronized (lock) {
             try (PreparedStatement ps = connection.prepareStatement(sql.toString())) {
@@ -332,15 +298,55 @@ public final class ListingCache implements AutoCloseable {
                     index = bindRelative(ps, index, rootKey);
                     ps.setString(index++, excludeDir);
                 }
-                for (String extension : extensions) {
-                    ps.setString(index++, extension);
-                }
+                index = bindExtensions(ps, index, effective);
                 ps.setInt(index, capped);
                 return readHits(ps, rootKey, effectiveNames);
             } catch (SQLException e) {
                 throw new CacheException("キャッシュ検索に失敗しました", e);
             }
         }
+    }
+
+    private static void appendExtensionSql(StringBuilder sql, ExtensionFilter filter) {
+        List<String> extensions = filter.extensionsForQuery();
+        List<String> excluded = filter.excludedForQuery();
+        if (!extensions.isEmpty()) {
+            sql.append(" AND (entry_kind <> 'DIRECTORY' AND ext IN (");
+            for (int i = 0; i < extensions.size(); i++) {
+                if (i > 0) {
+                    sql.append(", ");
+                }
+                sql.append('?');
+            }
+            sql.append(')');
+            if (filter.includeFolders()) {
+                sql.append(" OR entry_kind = 'DIRECTORY'");
+            }
+            sql.append(')');
+        } else if (!filter.includeFolders()) {
+            sql.append(" AND entry_kind <> 'DIRECTORY'");
+        }
+        if (!excluded.isEmpty()) {
+            sql.append(" AND (entry_kind = 'DIRECTORY' OR ext NOT IN (");
+            for (int i = 0; i < excluded.size(); i++) {
+                if (i > 0) {
+                    sql.append(", ");
+                }
+                sql.append('?');
+            }
+            sql.append("))");
+        }
+    }
+
+    private static int bindExtensions(PreparedStatement ps, int index, ExtensionFilter filter) throws SQLException {
+        int next = index;
+        for (String extension : filter.extensionsForQuery()) {
+            ps.setString(next++, extension);
+        }
+        for (String extension : filter.excludedForQuery()) {
+            ps.setString(next++, extension);
+        }
+        return next;
     }
 
     private static void appendDirectorySql(StringBuilder sql, String includeDir, String excludeDir) {

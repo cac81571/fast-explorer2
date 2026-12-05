@@ -8,8 +8,9 @@ import java.util.Locale;
 
 /**
  * Case-insensitive filter on the last extension ({@code archive.tar.gz} is {@code gz}).
- * A leading-dot name such as {@code .gitignore} has no extension. An empty list means every file.
- * Folders are included or left out as a group; their names are not matched against the extension list.
+ * A leading-dot name such as {@code .gitignore} has no extension. An empty include list means
+ * every file (minus excludes). Folders are included or left out as a group; their names are not
+ * matched against the extension lists.
  */
 public final class ExtensionFilter {
     /**
@@ -18,13 +19,15 @@ public final class ExtensionFilter {
      */
     public static final int MAX_STORED_EXTENSION = 64;
 
-    private static final ExtensionFilter ALL = new ExtensionFilter(List.of(), true);
+    private static final ExtensionFilter ALL = new ExtensionFilter(List.of(), List.of(), true);
 
     private final List<String> extensions;
+    private final List<String> excluded;
     private final boolean includeFolders;
 
-    private ExtensionFilter(List<String> extensions, boolean includeFolders) {
+    private ExtensionFilter(List<String> extensions, List<String> excluded, boolean includeFolders) {
         this.extensions = extensions;
+        this.excluded = excluded;
         this.includeFolders = includeFolders;
     }
 
@@ -32,21 +35,23 @@ public final class ExtensionFilter {
         return ALL;
     }
 
+    /** Include-only parse. Prefer {@link #parse(String, String)} for UI filters. */
     public static ExtensionFilter parse(String text, boolean includeFolders) {
-        if (text == null || text.isBlank()) {
-            return includeFolders ? ALL : new ExtensionFilter(List.of(), false);
+        return parse(text, "", includeFolders);
+    }
+
+    /** Files only (no folders). Empty include means every extension except excludes. */
+    public static ExtensionFilter parse(String includeText, String excludeText) {
+        return parse(includeText, excludeText, false);
+    }
+
+    public static ExtensionFilter parse(String includeText, String excludeText, boolean includeFolders) {
+        List<String> include = parseList(includeText);
+        List<String> exclude = parseList(excludeText);
+        if (include.isEmpty() && exclude.isEmpty()) {
+            return includeFolders ? ALL : new ExtensionFilter(List.of(), List.of(), false);
         }
-        LinkedHashSet<String> parsed = new LinkedHashSet<>();
-        for (String token : text.split("[,;、\\s]+")) {
-            String extension = normalizeToken(token);
-            if (!extension.isEmpty()) {
-                parsed.add(extension);
-            }
-        }
-        if (parsed.isEmpty()) {
-            return includeFolders ? ALL : new ExtensionFilter(List.of(), false);
-        }
-        return new ExtensionFilter(List.copyOf(parsed), includeFolders);
+        return new ExtensionFilter(include, exclude, includeFolders);
     }
 
     /**
@@ -73,7 +78,7 @@ public final class ExtensionFilter {
     }
 
     public boolean restrictsFiles() {
-        return !extensions.isEmpty();
+        return !extensions.isEmpty() || !excluded.isEmpty();
     }
 
     /** Insertion order, lowercased, without dots. */
@@ -81,24 +86,39 @@ public final class ExtensionFilter {
         return extensions;
     }
 
+    /** Excluded extensions, insertion order, lowercased, without dots. */
+    public List<String> excluded() {
+        return excluded;
+    }
+
     public boolean accepts(String name, EntryKind kind) {
         if (kind == EntryKind.DIRECTORY) {
             return includeFolders;
         }
+        String extension = extensionOf(name);
+        if (!excluded.isEmpty() && excluded.contains(extension)) {
+            return false;
+        }
         if (extensions.isEmpty()) {
             return true;
         }
-        return extensions.contains(extensionOf(name));
+        return extensions.contains(extension);
     }
 
     /** Short Japanese status fragment, empty when the filter does not narrow results. */
     public String describe() {
-        if (extensions.isEmpty() && includeFolders) {
+        if (extensions.isEmpty() && excluded.isEmpty() && includeFolders) {
             return "";
         }
         StringBuilder text = new StringBuilder();
         if (!extensions.isEmpty()) {
             text.append("拡張子 ").append(String.join(", ", extensions));
+        }
+        if (!excluded.isEmpty()) {
+            if (!text.isEmpty()) {
+                text.append(" · ");
+            }
+            text.append("除外 ").append(String.join(", ", excluded));
         }
         if (!includeFolders) {
             if (!text.isEmpty()) {
@@ -107,6 +127,30 @@ public final class ExtensionFilter {
             text.append("フォルダなし");
         }
         return text.toString();
+    }
+
+    /** Same order as {@link #extensions()}, safe to bind as SQL parameters. */
+    public List<String> extensionsForQuery() {
+        return extensions;
+    }
+
+    /** Same order as {@link #excluded()}, safe to bind as SQL parameters. */
+    public List<String> excludedForQuery() {
+        return excluded;
+    }
+
+    private static List<String> parseList(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        LinkedHashSet<String> parsed = new LinkedHashSet<>();
+        for (String token : text.split("[,;、\\s]+")) {
+            String extension = normalizeToken(token);
+            if (!extension.isEmpty()) {
+                parsed.add(extension);
+            }
+        }
+        return List.copyOf(parsed);
     }
 
     private static String normalizeToken(String token) {
@@ -132,10 +176,5 @@ public final class ExtensionFilter {
             }
         }
         return true;
-    }
-
-    /** Same order as {@link #extensions()}, safe to bind as SQL parameters. */
-    public List<String> extensionsForQuery() {
-        return extensions;
     }
 }

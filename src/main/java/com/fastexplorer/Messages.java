@@ -18,7 +18,9 @@ public final class Messages {
     public static final String GO = "移動";
     public static final String REFRESH = "更新";
     public static final String SEARCH = "検索";
+    public static final String SEARCH_GROUP = "検索";
     public static final String GREP = "Grep";
+    public static final String GREP_GROUP = "Grep";
     public static final String GREP_LABEL = "内容";
     public static final String GREP_PLACEHOLDER = "ファイルの中身を検索（ripgrep）";
     public static final String TIP_GREP = "いまのフォルダを ripgrep で内容検索します。Enter または Grep ボタン";
@@ -32,32 +34,30 @@ public final class Messages {
     public static final String ERR_RIPGREP = "ripgrep（rg）を実行できません";
     public static final String SEARCH_SUBFOLDERS = "サブフォルダを検索する";
     public static final String TIP_SEARCH_SUBFOLDERS = "オフにすると、いまのフォルダだけを検索します";
-    public static final String SEARCH_USE_INDEX = "インデックスを使う";
-    public static final String TIP_SEARCH_USE_INDEX = "オンのとき、インデックス（一覧キャッシュ）を TTL に関係なく使います。オフだと毎回ファイルシステムを歩きます";
-    public static final String INDEX_CREATED_PREFIX = "インデックス作成: ";
-    public static final String INDEX_NONE = "インデックスなし";
     public static final String CANCEL = "中止";
     public static final String CANCELLED = "中止しました";
     public static final String THEME_DARK = "ダーク";
     public static final String THEME_LIGHT = "ライト";
 
     public static final String ADDRESS_PLACEHOLDER = "\\\\server\\share\\folder  または  D:\\data";
+    public static final String INCLUDE_ROW = "含める";
+    public static final String EXCLUDE_ROW = "除外";
     public static final String INCLUDE_FILE = "含める(ファイル)";
     public static final String EXCLUDE_FILE = "除外(ファイル)";
     public static final String INCLUDE_DIR = "含める(フォルダ)";
     public static final String EXCLUDE_DIR = "除外(フォルダ)";
-    public static final String INCLUDE_FILE_PLACEHOLDER = "例: *.java, report*, 仕様";
-    public static final String EXCLUDE_FILE_PLACEHOLDER = "例: *.tmp, ~$*, *.bak";
-    public static final String INCLUDE_DIR_PLACEHOLDER = "例: src, docs*";
-    public static final String EXCLUDE_DIR_PLACEHOLDER = "例: node_modules, .git, target";
+    public static final String INCLUDE_FILE_PLACEHOLDER = "ファイル: *.java, report*";
+    public static final String EXCLUDE_FILE_PLACEHOLDER = "ファイル: *.tmp, ~$*";
+    public static final String INCLUDE_DIR_PLACEHOLDER = "フォルダ: src, docs*";
+    public static final String EXCLUDE_DIR_PLACEHOLDER = "フォルダ: node_modules, .git";
+    public static final String INCLUDE_EXT_PLACEHOLDER = "拡張子: java, xml, txt";
+    public static final String EXCLUDE_EXT_PLACEHOLDER = "拡張子: tmp, bak, class";
     public static final String TIP_INCLUDE_FILE = "ファイル名。空欄はすべて。カンマ・空白・セミコロン区切り。* と ? が使えます（大文字小文字は区別しません）";
     public static final String TIP_EXCLUDE_FILE = "この名前のファイルを除く。カンマ・空白・セミコロン区切り。* と ? が使えます";
     public static final String TIP_INCLUDE_DIR = "相対パス上のフォルダ名。空欄はすべて。カンマ・空白・セミコロン区切り。* と ?、src/main のようなパスも使えます";
     public static final String TIP_EXCLUDE_DIR = "このフォルダは結果から外し、検索とインデックスでも中に入りません。カンマ・空白・セミコロン区切り";
-    public static final String PATH_DISPLAY_LABEL = "フォルダパス表示";
-    public static final String PATH_RELATIVE = "相対";
-    public static final String PATH_ABSOLUTE = "絶対";
-    public static final String TIP_PATH_DISPLAY = "場所列を、検索を始めたフォルダからの相対パスかフルパスで表示します";
+    public static final String TIP_INCLUDE_EXT = "含める拡張子。空欄はすべて。カンマ・空白・セミコロン区切り。先頭のドットは省略できます";
+    public static final String TIP_EXCLUDE_EXT = "除外する拡張子。カンマ・空白・セミコロン区切り。先頭のドットは省略できます";
     public static final String MENU_COPY = "パスをコピー";
     public static final String COPY_FULL = "フルパスをコピー";
     public static final String COPY_RELATIVE = "相対パスをコピー";
@@ -74,18 +74,6 @@ public final class Messages {
     public static final String FILE_INFO_CANCELLED = "ファイル情報の取得を中止しました";
     public static final String HASH_UNREADABLE = "(読み取り失敗)";
     public static final String GAV_MISSING = "(取得できません)";
-    public static final String EXT_LABEL = "拡張子";
-    public static final String EXT_PLACEHOLDER = "例: java, xml, txt";
-    public static final String EXT_INCLUDE_FOLDERS = "フォルダを含める";
-    public static final String EXT_PRESET_ALL = "すべて";
-    public static final String EXT_PRESET_DOCS = "文書";
-    public static final String EXT_PRESET_SHEETS = "表計算";
-    public static final String EXT_PRESET_IMAGES = "画像";
-    public static final String EXT_PRESET_SOURCE = "ソース";
-    public static final String EXT_RECENT_PREFIX = "最近: ";
-    public static final String TIP_EXT = "空欄ですべての拡張子。カンマ・空白・セミコロン区切り。先頭のドットは省略できます（大文字小文字は区別しません）";
-    public static final String TIP_EXT_FOLDERS = "検索結果にフォルダを含める。検索ボタンを押すまで結果には反映されません";
-
     public static final String COL_NAME = "名前";
     public static final String COL_LOCATION = "場所";
     public static final String COL_KIND = "種類";
@@ -266,12 +254,5 @@ public final class Messages {
 
     public static String indexing(String path, int folders, int files, long millis) {
         return "インデックス中… " + path + " · フォルダ " + folders + " · ファイル " + files + " · " + millis + " ms";
-    }
-
-    public static String indexCreated(String formattedTime) {
-        if (formattedTime == null || formattedTime.isBlank()) {
-            return INDEX_NONE;
-        }
-        return INDEX_CREATED_PREFIX + formattedTime;
     }
 }

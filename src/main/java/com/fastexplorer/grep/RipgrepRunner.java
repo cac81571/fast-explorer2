@@ -32,6 +32,7 @@ public final class RipgrepRunner {
             Path root,
             boolean subfolders,
             List<String> extensions,
+            List<String> excludeExtensions,
             List<String> includeFiles,
             List<String> excludeFiles,
             List<String> includeDirs,
@@ -79,6 +80,14 @@ public final class RipgrepRunner {
             }
         } else {
             addGlobs(command, options.includeFiles(), false);
+        }
+        if (options.excludeExtensions() != null) {
+            for (String ext : options.excludeExtensions()) {
+                String glob = extensionGlob(ext);
+                if (!glob.isEmpty()) {
+                    addGlob(command, "!" + glob);
+                }
+            }
         }
         addGlobs(command, options.excludeFiles(), true);
         addDirIncludeGlobs(command, options.includeDirs());
@@ -156,9 +165,9 @@ public final class RipgrepRunner {
                 joinTokens(options.excludeFiles()),
                 joinTokens(options.includeDirs()),
                 joinTokens(options.excludeDirs()));
-        ExtensionFilter extensionFilter = options.extensions() == null || options.extensions().isEmpty()
-                ? ExtensionFilter.all()
-                : ExtensionFilter.parse(String.join(",", options.extensions()), false);
+        ExtensionFilter extensionFilter = ExtensionFilter.parse(
+                joinTokens(options.extensions()),
+                joinTokens(options.excludeExtensions()));
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);
         Process process = builder.start();

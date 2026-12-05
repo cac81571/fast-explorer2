@@ -97,8 +97,9 @@ public final class GrepTableModel extends AbstractTableModel {
     private String locationText(Path path) {
         boolean windows = PathStrings.isWindows();
         if (relativePaths && root != null) {
-            return ListedPaths.relativeDisplay(root, path, windows);
+            return ListedPaths.relativeFolderPath(root, path, false, windows);
         }
-        return ListedPaths.fullDisplay(path);
+        Path folder = path.getParent();
+        return folder == null ? "" : ListedPaths.fullDisplay(folder, windows);
     }
 }

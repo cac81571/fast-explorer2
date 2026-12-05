@@ -63,4 +63,13 @@ class ExtensionFilterTest {
         ExtensionFilter filter = ExtensionFilter.parse("txt, bad/name, *.*", true);
         assertEquals(java.util.List.of("txt"), filter.extensions());
     }
+
+    @Test
+    void excludeExtensionsAreRejected() {
+        ExtensionFilter filter = ExtensionFilter.parse("java, txt", "tmp, bak");
+        assertTrue(filter.accepts("App.java", EntryKind.FILE));
+        assertFalse(filter.accepts("scratch.tmp", EntryKind.FILE));
+        assertFalse(filter.accepts("src", EntryKind.DIRECTORY));
+        assertEquals("拡張子 java, txt · 除外 tmp, bak · フォルダなし", filter.describe());
+    }
 }
