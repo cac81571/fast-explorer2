@@ -67,8 +67,6 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -118,7 +116,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private final JButton up = new JButton(Messages.UP);
     private final JButton theme = new JButton();
     private final JButton cancelSearch = new JButton(Messages.CANCEL);
-    private final JLabel subtitle = new JLabel(Messages.SUBTITLE);
     private final JLabel error = new JLabel(" ");
     private final JLabel status = new JLabel(Messages.LOADING);
     private final FileTableModel model = new FileTableModel();
@@ -404,15 +401,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
         box.setBorder(BorderFactory.createEmptyBorder(8, 10, 6, 10));
 
-        JPanel titleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        JLabel title = new JLabel(Messages.APP_NAME);
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
-        title.setName("appTitle");
-        subtitle.setName("appSubtitle");
-        titleRow.add(title);
-        titleRow.add(subtitle);
-        titleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-
         JPanel nav = row();
         configureButton(back, Messages.TIP_BACK, e -> controller.back());
         configureButton(forward, Messages.TIP_FORWARD, e -> controller.forward());
@@ -582,8 +570,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         error.setVisible(false);
         error.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        box.add(titleRow);
-        box.add(Box.createVerticalStrut(8));
         box.add(nav);
         box.add(Box.createVerticalStrut(6));
         grepPattern.setGrowHorizontally(true);
@@ -868,7 +854,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         tuneFields();
         applyBannerColors();
         updateThemeButton();
-        subtitle.setFont(Theme.baseFont());
         table.setRowHeight(28);
         forEachSearchTab(tab -> tab.table().setRowHeight(28));
     }
@@ -914,12 +899,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             error.setBackground(new Color(0xFDECEC));
             error.setForeground(new Color(0x9B1C1C));
         }
-        subtitle.setForeground(UIColor());
-    }
-
-    private Color UIColor() {
-        Color color = javax.swing.UIManager.getColor("Label.disabledForeground");
-        return color == null ? Color.GRAY : color;
     }
 
     private void showBanner(String message) {
