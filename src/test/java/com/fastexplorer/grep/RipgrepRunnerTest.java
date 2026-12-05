@@ -28,6 +28,7 @@ class RipgrepRunnerTest {
                 List.of("*.tmp"),
                 List.of("src"),
                 List.of("node_modules", ".git"),
+                null,
                 100);
         List<String> command = RipgrepRunner.buildCommand(options);
         assertEquals("rg", command.get(0));
@@ -44,8 +45,51 @@ class RipgrepRunnerTest {
         assertTrue(command.contains("src/**"));
         assertTrue(command.contains("!node_modules/**"));
         assertTrue(command.contains("!.git/**"));
+        assertTrue(command.contains("!target/**"));
         assertEquals("TODO", command.get(command.size() - 2));
         assertEquals(Path.of("D:/data").toString(), command.get(command.size() - 1));
+    }
+
+    @Test
+    void buildCommandAlwaysExcludesDefaultDirectories() {
+        RipgrepRunner.Options options = new RipgrepRunner.Options(
+                "rg",
+                "foo",
+                false,
+                Path.of("/tmp"),
+                true,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                10);
+        List<String> command = RipgrepRunner.buildCommand(options);
+        assertTrue(command.contains("!.git/**"));
+        assertTrue(command.contains("!node_modules/**"));
+    }
+
+    @Test
+    void buildCommandUsesConfiguredAlwaysExcludeDirs() {
+        RipgrepRunner.Options options = new RipgrepRunner.Options(
+                "rg",
+                "foo",
+                false,
+                Path.of("/tmp"),
+                true,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of("custom_skip"),
+                10);
+        List<String> command = RipgrepRunner.buildCommand(options);
+        assertTrue(command.contains("!custom_skip/**"));
+        assertFalse(command.contains("!.git/**"));
     }
 
     @Test
@@ -62,6 +106,7 @@ class RipgrepRunnerTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
                 10);
         List<String> command = RipgrepRunner.buildCommand(options);
         assertTrue(command.contains("*report*"));
@@ -82,6 +127,7 @@ class RipgrepRunnerTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
                 10);
         List<String> command = RipgrepRunner.buildCommand(options);
         assertEquals("C:/tools/rg.exe", command.get(0));

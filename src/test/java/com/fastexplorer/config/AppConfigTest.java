@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -81,6 +82,26 @@ class AppConfigTest {
         created.save();
         AppConfig loaded = AppConfig.load(created.dataDir());
         assertEquals("C:\\tools\\rg.exe", loaded.ripgrepPath());
+    }
+
+    @Test
+    void excludedDirectoriesDefaultAndRoundTrip() throws Exception {
+        AppConfig created = AppConfig.load(temp.resolve("exclude-dirs"));
+        assertTrue(created.excludedDirectories().contains(".git"));
+        created.setExcludedDirectories(List.of(".git", "vendor"));
+        created.save();
+
+        String raw = Files.readString(created.configFile(), StandardCharsets.UTF_8);
+        assertTrue(raw.contains("search.exclude.dirs=.git, vendor"));
+
+        AppConfig loaded = AppConfig.load(created.dataDir());
+        assertEquals(List.of(".git", "vendor"), loaded.excludedDirectories());
+
+        Files.writeString(created.configFile(), """
+                search.exclude.dirs=
+                """, StandardCharsets.UTF_8);
+        AppConfig cleared = AppConfig.load(created.dataDir());
+        assertTrue(cleared.excludedDirectories().isEmpty());
     }
 
     @Test

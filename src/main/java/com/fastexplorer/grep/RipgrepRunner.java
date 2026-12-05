@@ -37,6 +37,8 @@ public final class RipgrepRunner {
             List<String> excludeFiles,
             List<String> includeDirs,
             List<String> excludeDirs,
+            /** Always-excluded folder names; {@code null} means {@link NameFilter#DEFAULT_EXCLUDED_DIRECTORIES}. */
+            List<String> alwaysExcludeDirs,
             int maxResults
     ) {
     }
@@ -91,7 +93,11 @@ public final class RipgrepRunner {
         }
         addGlobs(command, options.excludeFiles(), true);
         addDirIncludeGlobs(command, options.includeDirs());
-        addDirExcludeGlobs(command, options.excludeDirs());
+        addDirExcludeGlobs(command, NameFilter.mergeExcludedDirectories(
+                options.excludeDirs(),
+                options.alwaysExcludeDirs() != null
+                        ? options.alwaysExcludeDirs()
+                        : NameFilter.DEFAULT_EXCLUDED_DIRECTORIES));
         command.add("--");
         command.add(options.pattern());
         command.add(options.root().toString());
@@ -164,7 +170,10 @@ public final class RipgrepRunner {
                 joinTokens(options.includeFiles()),
                 joinTokens(options.excludeFiles()),
                 joinTokens(options.includeDirs()),
-                joinTokens(options.excludeDirs()));
+                joinTokens(options.excludeDirs()),
+                options.alwaysExcludeDirs() != null
+                        ? options.alwaysExcludeDirs()
+                        : NameFilter.DEFAULT_EXCLUDED_DIRECTORIES);
         ExtensionFilter extensionFilter = ExtensionFilter.parse(
                 joinTokens(options.extensions()),
                 joinTokens(options.excludeExtensions()));

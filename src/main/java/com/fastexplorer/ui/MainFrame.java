@@ -135,6 +135,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     /** True while the address bar is updated by the UI (tab sync / location), not by the user. */
     private boolean suppressAddressNavigate;
     private boolean openingInitial;
+    /** When true, the next search opens a new results tab instead of reusing one. */
+    private boolean pendingSearchNewTab;
     private final InputHistory inputHistory;
     private final FileContentCache fileCache;
     private final IndexCatalog indexCatalog;
@@ -443,7 +445,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         wirePattern(includeExt, InputHistory.Bucket.EXTENSION, Messages.INCLUDE_EXT_PLACEHOLDER, Messages.TIP_INCLUDE_EXT, "includeExt");
         wirePattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION, Messages.EXCLUDE_EXT_PLACEHOLDER, Messages.TIP_EXCLUDE_EXT, "excludeExt");
         JButton searchButton = new JButton(Messages.SEARCH);
-        configureButton(searchButton, Messages.TIP_SEARCH, e -> startSearch(true));
+        configureButton(searchButton, Messages.TIP_SEARCH, e -> startSearch(true, isCtrlDown(e)));
         configureButton(cancelSearch, Messages.TIP_CANCEL, e -> cancelCurrent());
         searchSubfolders.setToolTipText(Messages.TIP_SEARCH_SUBFOLDERS);
         searchSubfolders.setOpaque(false);
@@ -487,12 +489,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         grepPattern.setName("grepPattern");
         grepPattern.setHistory(inputHistory.list(InputHistory.Bucket.GREP));
         grepPattern.setOnDelete(value -> deleteHistory(InputHistory.Bucket.GREP, value, grepPattern));
-        grepPattern.addActionListener(event -> {
-            if (SearchTriggers.enterInClosedField(
-                    event, grepPattern.isAdjusting(), grepPattern.isPopupVisible(), grepPattern.consumeEnterCommit())) {
-                startGrep(true);
-            }
-        });
         grepRegex.setToolTipText(Messages.TIP_GREP_REGEX);
         grepRegex.setOpaque(false);
         grepRegex.setName("grepRegex");
@@ -509,7 +505,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             }
         });
         JButton grepButton = new JButton(Messages.GREP);
-        configureButton(grepButton, Messages.TIP_GREP, e -> startGrep(true));
+        configureButton(grepButton, Messages.TIP_GREP, e -> startGrep(true, isCtrlDown(e)));
         configureButton(cancelGrep, Messages.TIP_CANCEL_GREP, e -> cancelGrepOnly());
         cancelGrep.setEnabled(false);
         cancelGrep.setName("cancelGrep");
@@ -673,7 +669,16 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         bind(root, actions, "refresh", KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), () -> controller.refresh());
         bind(root, actions, "address", KeyStroke.getKeyStroke(KeyEvent.VK_L, KeyEvent.CTRL_DOWN_MASK), () -> address.focusEditor(true));
         bind(root, actions, "find", KeyStroke.getKeyStroke(KeyEvent.VK_F, KeyEvent.CTRL_DOWN_MASK), () -> includeFile.focusEditor(true));
+        bind(root, actions, "search", KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0), () -> startSearch(true, false));
+        bind(root, actions, "search-new", KeyStroke.getKeyStroke(KeyEvent.VK_F3, KeyEvent.CTRL_DOWN_MASK), () -> startSearch(true, true));
+        bind(root, actions, "grep", KeyStroke.getKeyStroke(KeyEvent.VK_F4, 0), () -> startGrep(true, false));
+        bind(root, actions, "grep-new", KeyStroke.getKeyStroke(KeyEvent.VK_F4, KeyEvent.CTRL_DOWN_MASK), () -> startGrep(true, true));
+        bind(root, actions, "cancel", KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), this::cancelCurrent);
         installTableUpKey(table);
+    }
+
+    private static boolean isCtrlDown(ActionEvent event) {
+        return event != null && (event.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) != 0;
     }
 
     private void installTableUpKey(JTable fileTable) {
@@ -1224,7 +1229,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         menu.show(owner, x, y);
     }
 
-    private void startGrep(boolean remember) {
+    private void startGrep(boolean remember, boolean newTab) {
         String pattern = grepPattern.getText();
         if (pattern == null || pattern.isBlank()) {
             showBanner(Messages.GREP_EMPTY_PATTERN);
@@ -1250,7 +1255,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         if (grepMode) {
             cancelGrepProcess();
         }
-        GrepResultTab tab = openNewGrepTab();
+        GrepResultTab tab = resolveGrepTab(newTab);
         activeGrep = tab;
         tab.reset(root, pattern.trim(), true);
         grepCancel.set(false);
@@ -1271,6 +1276,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 applyFilters ? RipgrepRunner.splitTokens(excludeFile.getText()) : List.of(),
                 applyFilters ? RipgrepRunner.splitTokens(includeDir.getText()) : List.of(),
                 applyFilters ? RipgrepRunner.splitTokens(excludeDir.getText()) : List.of(),
+                config.excludedDirectories(),
                 config.settings().searchMaxResults());
         long started = System.currentTimeMillis();
         GrepResultTab jobTab = tab;
@@ -1408,7 +1414,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         captureScheduled = true;
         captureTo(screenshotFile, false);
         includeFile.setText("txt");
-        startSearch(true);
+        startSearch(true, true);
     }
 
     private void captureSearchScreenshot() {
@@ -1488,12 +1494,6 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         field.setName(name);
         field.setHistory(inputHistory.list(bucket));
         field.setOnDelete(value -> deleteHistory(bucket, value, field));
-        field.addActionListener(event -> {
-            if (SearchTriggers.enterInClosedField(
-                    event, field.isAdjusting(), field.isPopupVisible(), field.consumeEnterCommit())) {
-                startSearch(true);
-            }
-        });
     }
 
     private void rememberPattern(HistoryField field, InputHistory.Bucket bucket) {
@@ -1548,7 +1548,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 includeFile.getText(),
                 excludeFile.getText(),
                 includeDir.getText(),
-                excludeDir.getText());
+                excludeDir.getText(),
+                config.excludedDirectories());
     }
 
     private List<FileRow> selectedRows() {
@@ -2356,7 +2357,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         if (searchMode && activeSearch != null && !activeSearch.finished()) {
             activeSearch.markCancelled();
         }
-        activeSearch = openNewSearchTab();
+        activeSearch = resolveSearchTab(pendingSearchNewTab);
+        pendingSearchNewTab = false;
         activeSearch.reset(pendingSearchFilter, controller.currentPath());
         searchMode = true;
         updateCancelEnabled();
@@ -2412,7 +2414,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         scheduleCapture();
     }
 
-    private void startSearch(boolean remember) {
+    private void startSearch(boolean remember, boolean newTab) {
         if (remember) {
             rememberPattern(includeFile, InputHistory.Bucket.INCLUDE_FILE);
             rememberPattern(excludeFile, InputHistory.Bucket.EXCLUDE_FILE);
@@ -2422,11 +2424,92 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             rememberPattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION);
         }
         pendingSearchFilter = currentFilter();
+        pendingSearchNewTab = newTab;
         controller.search(
                 currentNames(),
                 pendingSearchFilter,
                 searchSubfolders.isSelected(),
                 true);
+    }
+
+    private SearchResultTab resolveSearchTab(boolean newTab) {
+        if (!newTab) {
+            SearchResultTab existing = findReusableSearchTab();
+            if (existing != null) {
+                tabs.setSelectedComponent(existing.tabComponent());
+                return existing;
+            }
+        }
+        return openNewSearchTab();
+    }
+
+    private SearchResultTab findReusableSearchTab() {
+        if (isSearchTabOpen(activeSearch)) {
+            return activeSearch;
+        }
+        SearchResultTab selected = selectedSearchTab();
+        if (selected != null) {
+            return selected;
+        }
+        for (int i = tabs.getTabCount() - 1; i >= 0; i--) {
+            SearchResultTab tab = SearchResultTab.fromComponent(tabs.getComponentAt(i));
+            if (tab != null) {
+                return tab;
+            }
+        }
+        return null;
+    }
+
+    private boolean isSearchTabOpen(SearchResultTab tab) {
+        if (tab == null) {
+            return false;
+        }
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            if (SearchResultTab.fromComponent(tabs.getComponentAt(i)) == tab) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private GrepResultTab resolveGrepTab(boolean newTab) {
+        if (!newTab) {
+            GrepResultTab existing = findReusableGrepTab();
+            if (existing != null) {
+                tabs.setSelectedComponent(existing.tabComponent());
+                return existing;
+            }
+        }
+        return openNewGrepTab();
+    }
+
+    private GrepResultTab findReusableGrepTab() {
+        if (isGrepTabOpen(activeGrep)) {
+            return activeGrep;
+        }
+        GrepResultTab selected = selectedGrepTab();
+        if (selected != null) {
+            return selected;
+        }
+        for (int i = tabs.getTabCount() - 1; i >= 0; i--) {
+            GrepResultTab tab = GrepResultTab.fromComponent(tabs.getComponentAt(i));
+            if (tab != null) {
+                return tab;
+            }
+        }
+        return null;
+    }
+
+    private boolean isGrepTabOpen(GrepResultTab tab) {
+        if (tab == null) {
+            return false;
+        }
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            if (GrepResultTab.fromComponent(tabs.getComponentAt(i)) == tab) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void renderBrowse() {

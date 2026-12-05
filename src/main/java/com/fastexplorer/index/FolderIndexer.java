@@ -61,7 +61,7 @@ public final class FolderIndexer {
 
     /** @param maxDepth 0 means no limit. A positive value is how many levels below the root to enter. */
     public boolean start(Path root, int maxDepth) {
-        return start(root, maxDepth, NameFilter.all());
+        return start(root, maxDepth, NameFilter.parse("", "", "", "", NameFilter.DEFAULT_EXCLUDED_DIRECTORIES));
     }
 
     /**

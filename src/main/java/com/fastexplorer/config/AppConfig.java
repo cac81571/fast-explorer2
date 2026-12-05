@@ -6,7 +6,10 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import com.fastexplorer.search.NameFilter;
+
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
 
@@ -37,6 +40,7 @@ public final class AppConfig {
     private boolean relativePaths = true;
     private boolean searchSubfolders = true;
     private boolean grepApplyFilters;
+    private List<String> excludedDirectories = List.copyOf(NameFilter.DEFAULT_EXCLUDED_DIRECTORIES);
     private String externalEditor = "";
     private String ripgrepPath = "";
 
@@ -85,6 +89,10 @@ public final class AppConfig {
                     properties.getProperty("search.subfolders", "true").trim());
             config.grepApplyFilters = "true".equalsIgnoreCase(
                     properties.getProperty("grep.apply.filters", "false").trim());
+            if (properties.containsKey("search.exclude.dirs")) {
+                config.excludedDirectories = parseExcludedDirectories(
+                        properties.getProperty("search.exclude.dirs", ""));
+            }
             config.externalEditor = properties.getProperty("external.editor", "").trim();
             config.ripgrepPath = properties.getProperty("ripgrep.path", "").trim();
         } else {
@@ -162,6 +170,15 @@ public final class AppConfig {
 
     public void setGrepApplyFilters(boolean grepApplyFilters) {
         this.grepApplyFilters = grepApplyFilters;
+    }
+
+    /** Folders always skipped by search, Grep, and indexing (in addition to the exclude field). */
+    public List<String> excludedDirectories() {
+        return excludedDirectories;
+    }
+
+    public void setExcludedDirectories(List<String> excludedDirectories) {
+        this.excludedDirectories = normalizeExcludedDirectories(excludedDirectories);
     }
 
     public String externalEditor() {
@@ -295,6 +312,9 @@ public final class AppConfig {
                 # Grep で上の検索条件（含める／除外）を使う
                 grep.apply.filters=%s
 
+                # 検索・Grep・インデックスで常に除外するフォルダ名。カンマ区切り。空欄ですべて解除
+                search.exclude.dirs=%s
+
                 # 外部エディタの実行ファイル。右クリックの「外部エディタで開く」で使います
                 external.editor=%s
 
@@ -317,6 +337,7 @@ public final class AppConfig {
                 relativePaths ? "relative" : "absolute",
                 searchSubfolders,
                 grepApplyFilters,
+                String.join(", ", excludedDirectories),
                 escapeProperty(externalEditor),
                 escapeProperty(ripgrepPath));
         try (Writer writer = Files.newBufferedWriter(configFile, StandardCharsets.UTF_8)) {
@@ -350,6 +371,33 @@ public final class AppConfig {
             }
         }
         return values;
+    }
+
+    private static List<String> parseExcludedDirectories(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        LinkedHashSet<String> values = new LinkedHashSet<>();
+        for (String part : raw.split("[,;、\\s]+")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                values.add(trimmed);
+            }
+        }
+        return List.copyOf(values);
+    }
+
+    private static List<String> normalizeExcludedDirectories(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                normalized.add(value.trim());
+            }
+        }
+        return List.copyOf(normalized);
     }
 
     private static long parseLong(Properties properties, String key, long fallback, long min, long max) {

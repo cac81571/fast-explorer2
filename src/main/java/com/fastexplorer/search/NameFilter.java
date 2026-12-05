@@ -4,8 +4,10 @@ import com.fastexplorer.model.EntryKind;
 import com.fastexplorer.util.PathStrings;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -14,8 +16,24 @@ import java.util.regex.Pattern;
  * is a wildcard; any other token is a case-insensitive substring. An empty include list matches
  * everything. A pattern that contains {@code /} or {@code \} is matched against the whole
  * relative path; both separators are treated the same.
+ * {@link #parse(String, String, String, String)} adds {@link #DEFAULT_EXCLUDED_DIRECTORIES}.
+ * Pass an explicit always-exclude list (for example from config) to override that set.
  */
 public final class NameFilter {
+    /**
+     * Built-in folder names skipped when no custom list is configured.
+     * Matched as folder-name tokens (any path segment).
+     */
+    public static final List<String> DEFAULT_EXCLUDED_DIRECTORIES = List.of(
+            ".git",
+            ".svn",
+            ".hg",
+            "node_modules",
+            "target",
+            "__pycache__",
+            ".idea",
+            ".vs");
+
     private static final NameFilter ALL = new NameFilter(List.of(), List.of(), List.of(), List.of());
 
     private final List<Token> fileInclude;
@@ -34,12 +52,51 @@ public final class NameFilter {
         return ALL;
     }
 
+    /** Same as {@link #parse(String, String, String, String, List)} with {@link #DEFAULT_EXCLUDED_DIRECTORIES}. */
     public static NameFilter parse(String includeFiles, String excludeFiles, String includeDirs, String excludeDirs) {
+        return parse(includeFiles, excludeFiles, includeDirs, excludeDirs, DEFAULT_EXCLUDED_DIRECTORIES);
+    }
+
+    /**
+     * @param alwaysExcludedDirs always merged into directory excludes (may be empty to disable)
+     */
+    public static NameFilter parse(
+            String includeFiles,
+            String excludeFiles,
+            String includeDirs,
+            String excludeDirs,
+            List<String> alwaysExcludedDirs
+    ) {
         return new NameFilter(
                 tokens(includeFiles),
                 tokens(excludeFiles),
                 tokens(includeDirs),
-                tokens(excludeDirs));
+                mergeDirExcludes(excludeDirs, alwaysExcludedDirs));
+    }
+
+    /** User tokens plus {@link #DEFAULT_EXCLUDED_DIRECTORIES}. */
+    public static List<String> mergeExcludedDirectories(List<String> userTokens) {
+        return mergeExcludedDirectories(userTokens, DEFAULT_EXCLUDED_DIRECTORIES);
+    }
+
+    /** User tokens plus {@code alwaysExcludedDirs}, preserving order and skipping duplicates. */
+    public static List<String> mergeExcludedDirectories(List<String> userTokens, List<String> alwaysExcludedDirs) {
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        if (userTokens != null) {
+            for (String token : userTokens) {
+                if (token != null && !token.isBlank()) {
+                    merged.add(token.trim());
+                }
+            }
+        }
+        if (alwaysExcludedDirs != null) {
+            for (String token : alwaysExcludedDirs) {
+                if (token != null && !token.isBlank()) {
+                    merged.add(token.trim());
+                }
+            }
+        }
+        return List.copyOf(merged);
     }
 
     public boolean hasFilePatterns() {
@@ -169,6 +226,32 @@ public final class NameFilter {
             String token = part.trim().toLowerCase(Locale.ROOT);
             if (!token.isEmpty()) {
                 parsed.add(new Token(token));
+            }
+        }
+        return List.copyOf(parsed);
+    }
+
+    private static List<Token> mergeDirExcludes(String excludeDirs, List<String> alwaysExcludedDirs) {
+        List<Token> parsed = new ArrayList<>(tokens(excludeDirs));
+        Set<String> seen = new LinkedHashSet<>();
+        for (Token token : parsed) {
+            seen.add(token.text);
+        }
+        if (alwaysExcludedDirs != null) {
+            for (String name : alwaysExcludedDirs) {
+                if (name == null || name.isBlank()) {
+                    continue;
+                }
+                String lower = name.trim().toLowerCase(Locale.ROOT).replace('\\', '/');
+                while (lower.startsWith("/")) {
+                    lower = lower.substring(1);
+                }
+                while (lower.endsWith("/") && !lower.isEmpty()) {
+                    lower = lower.substring(0, lower.length() - 1);
+                }
+                if (!lower.isEmpty() && seen.add(lower)) {
+                    parsed.add(new Token(lower));
+                }
             }
         }
         return List.copyOf(parsed);

@@ -23,12 +23,12 @@ public final class Messages {
     public static final String GREP_GROUP = "Grep";
     public static final String GREP_LABEL = "内容";
     public static final String GREP_PLACEHOLDER = "ファイルの中身を検索（ripgrep）";
-    public static final String TIP_GREP = "いまのフォルダを ripgrep で内容検索します。Enter または Grep ボタン";
+    public static final String TIP_GREP = "いまのフォルダを ripgrep で内容検索します（F4）。Ctrl+F4 または Ctrl+クリックで新規タブ";
     public static final String GREP_REGEX = "正規表現";
     public static final String TIP_GREP_REGEX = "オフのときは固定文字列（rg -F）で検索します";
     public static final String GREP_APPLY_FILTERS = "検索条件を適用する";
     public static final String TIP_GREP_APPLY_FILTERS = "オンのとき、上の含める／除外（ファイル・フォルダ・拡張子）で対象を絞って Grep します";
-    public static final String TIP_CANCEL_GREP = "実行中の Grep を中止します";
+    public static final String TIP_CANCEL_GREP = "実行中の Grep を中止します（Esc）";
     public static final String GREPPING = "Grep 中…";
     public static final String GREP_CANCELLED = "Grep を中止しました";
     public static final String GREP_DONE = "Grep 完了";
@@ -58,7 +58,7 @@ public final class Messages {
     public static final String TIP_INCLUDE_FILE = "ファイル名。空欄はすべて。カンマ・空白・セミコロン区切り。* と ? が使えます（大文字小文字は区別しません）";
     public static final String TIP_EXCLUDE_FILE = "この名前のファイルを除く。カンマ・空白・セミコロン区切り。* と ? が使えます";
     public static final String TIP_INCLUDE_DIR = "相対パス上のフォルダ名。空欄はすべて。カンマ・空白・セミコロン区切り。* と ?、src/main や src\\main のようなパスも使えます（/ と \\ は同じ）";
-    public static final String TIP_EXCLUDE_DIR = "このフォルダは結果から外し、検索とインデックスでも中に入りません。カンマ・空白・セミコロン区切り。パス区切りは / と \\ どちらでも可";
+    public static final String TIP_EXCLUDE_DIR = "このフォルダは結果から外し、検索・Grep・インデックスでも中に入りません。.git などは設定の search.exclude.dirs でも変更できます。カンマ・空白・セミコロン区切り。パス区切りは / と \\ どちらでも可";
     public static final String TIP_INCLUDE_EXT = "含める拡張子。空欄はすべて。カンマ・空白・セミコロン区切り。先頭のドットは省略できます";
     public static final String TIP_EXCLUDE_EXT = "除外する拡張子。カンマ・空白・セミコロン区切り。先頭のドットは省略できます";
     public static final String MENU_COPY = "パスをコピー";
@@ -199,9 +199,9 @@ public final class Messages {
     public static final String TIP_UP = "上のフォルダへ (Alt+↑ または Backspace)";
     public static final String TIP_REFRESH = "キャッシュを使わず再読込 (F5)";
     public static final String TIP_ADDRESS = "UNC パスまたはローカルパス (Ctrl+L)";
-    public static final String TIP_SEARCH = "検索を実行します";
+    public static final String TIP_SEARCH = "検索を実行します（F3）。Ctrl+F3 または Ctrl+クリックで新規タブ";
     public static final String TIP_THEME = "ライトとダークを切り替え";
-    public static final String TIP_CANCEL = "検索を中止してフォルダ一覧に戻る";
+    public static final String TIP_CANCEL = "実行中の検索・Grep・インデックスを中止します（Esc）";
 
     public static final String SOURCE_CACHE = "キャッシュ";
     public static final String SOURCE_REFRESHING = "キャッシュ · 更新中";

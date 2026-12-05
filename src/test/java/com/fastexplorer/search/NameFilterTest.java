@@ -3,6 +3,8 @@ package com.fastexplorer.search;
 import com.fastexplorer.model.EntryKind;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +51,28 @@ class NameFilterTest {
         assertFalse(filter.accepts("src/node_modules", "index.js", EntryKind.FILE));
         assertFalse(filter.accepts("src", "node_modules", EntryKind.DIRECTORY));
         assertTrue(filter.accepts("src", "App.java", EntryKind.FILE));
+    }
+
+    @Test
+    void defaultDirectoryExcludesAreAlwaysApplied() {
+        NameFilter filter = NameFilter.parse("", "", "", "");
+        assertTrue(filter.excludesDirectory("", ".git"));
+        assertTrue(filter.excludesDirectory("pkg", "node_modules"));
+        assertTrue(filter.excludesDirectory("project", "target"));
+        assertTrue(filter.excludesDirectory("", "__pycache__"));
+        assertFalse(filter.excludesDirectory("src", "main"));
+        assertFalse(filter.accepts("src/.git", "config", EntryKind.FILE));
+        assertTrue(NameFilter.all().accepts("src/.git", "config", EntryKind.FILE));
+    }
+
+    @Test
+    void alwaysExcludedDirectoriesCanBeCustomizedOrCleared() {
+        NameFilter custom = NameFilter.parse("", "", "", "", List.of("vendor", "out"));
+        assertTrue(custom.excludesDirectory("", "vendor"));
+        assertFalse(custom.excludesDirectory("", ".git"));
+        NameFilter none = NameFilter.parse("", "", "", "tmp", List.of());
+        assertTrue(none.excludesDirectory("", "tmp"));
+        assertFalse(none.excludesDirectory("", ".git"));
     }
 
     @Test
