@@ -40,7 +40,7 @@ public final class InputHistory implements AutoCloseable {
                 statement.execute(SCHEMA);
             }
         } catch (SQLException | ClassNotFoundException e) {
-            throw new IllegalStateException("入力履歴を開けません", e);
+            throw new IllegalStateException("Cannot open input history", e);
         }
     }
 

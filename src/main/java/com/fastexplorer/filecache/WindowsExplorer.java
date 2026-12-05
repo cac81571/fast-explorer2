@@ -35,7 +35,7 @@ public final class WindowsExplorer {
 
     public static void selectFile(String path) throws IOException {
         if (!available()) {
-            throw new IOException("エクスプローラーは Windows でのみ使えます");
+            throw new IOException("Explorer is available on Windows only");
         }
         String winPath = nativePath(path);
         File file = new File(winPath);
@@ -74,7 +74,7 @@ public final class WindowsExplorer {
 
     private static void launch(List<String> command) throws IOException {
         if (!available()) {
-            throw new IOException("エクスプローラーは Windows でのみ使えます");
+            throw new IOException("Explorer is available on Windows only");
         }
         new ProcessBuilder(command).start();
     }

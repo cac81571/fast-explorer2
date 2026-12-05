@@ -55,7 +55,7 @@ public final class FileCachePaths {
             }
             if ("..".equals(part)) {
                 if (parts.isEmpty()) {
-                    throw new IllegalArgumentException("キャッシュの外には出られません");
+                    throw new IllegalArgumentException("Path escapes the cache root");
                 }
                 parts.remove(parts.size() - 1);
                 continue;
@@ -67,7 +67,7 @@ public final class FileCachePaths {
             resolved = resolved.resolve(part).normalize();
         }
         if (!resolved.startsWith(cacheRoot.normalize())) {
-            throw new IllegalArgumentException("キャッシュの外には出られません");
+            throw new IllegalArgumentException("Path escapes the cache root");
         }
         return resolved;
     }

@@ -19,7 +19,7 @@ public final class FavoritesStore {
         try {
             return FavoritesJson.read(Files.readString(file, StandardCharsets.UTF_8));
         } catch (IllegalArgumentException e) {
-            throw new IOException("お気に入りの形式が正しくありません: " + e.getMessage(), e);
+            throw new IOException("Invalid favorites format: " + e.getMessage(), e);
         }
     }
 

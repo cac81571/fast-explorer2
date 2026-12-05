@@ -39,7 +39,7 @@ public final class IndexCatalog implements AutoCloseable {
                 statement.execute(SCHEMA);
             }
         } catch (SQLException | ClassNotFoundException e) {
-            throw new IllegalStateException("インデックス情報を開けません", e);
+            throw new IllegalStateException("Cannot open index catalog", e);
         }
     }
 

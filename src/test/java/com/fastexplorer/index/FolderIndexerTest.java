@@ -208,7 +208,7 @@ class FolderIndexerTest {
         DirectoryLister lister = (dir, cancelled, deadline) -> {
             calls.incrementAndGet();
             if (dir.equals(secret)) {
-                throw new ListingException(ListingException.Kind.ACCESS_DENIED, "アクセスが拒否されました");
+                throw new ListingException(ListingException.Kind.ACCESS_DENIED, "Access denied");
             }
             if (dir.equals(root)) {
                 return new ListResult(List.of(directory("ok"), directory("secret"), file("root.txt")), true, 0, 1);

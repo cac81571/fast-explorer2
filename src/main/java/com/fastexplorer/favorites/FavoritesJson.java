@@ -27,10 +27,10 @@ public final class FavoritesJson {
         Object value = parser.parseValue();
         parser.skip();
         if (parser.position() != text.length()) {
-            throw new IllegalArgumentException("お気に入り JSON の末尾に余分な文字があります");
+            throw new IllegalArgumentException("Trailing junk after favorites JSON");
         }
         if (!(value instanceof Map<?, ?> object)) {
-            throw new IllegalArgumentException("お気に入り JSON はオブジェクトである必要があります");
+            throw new IllegalArgumentException("Favorites JSON must be an object");
         }
         Object items = object.get("items");
         FavoriteTree tree = new FavoriteTree();
@@ -38,7 +38,7 @@ public final class FavoritesJson {
             return tree;
         }
         if (!(items instanceof List<?> list)) {
-            throw new IllegalArgumentException("items は配列である必要があります");
+            throw new IllegalArgumentException("items must be an array");
         }
         for (Object item : list) {
             FavoriteNode node = readNode(item);
@@ -126,7 +126,7 @@ public final class FavoritesJson {
 
     private static FavoriteNode readNode(Object value) {
         if (!(value instanceof Map<?, ?> object)) {
-            throw new IllegalArgumentException("お気に入りの項目はオブジェクトである必要があります");
+            throw new IllegalArgumentException("Favorite item must be an object");
         }
         String id = stringField(object, "id");
         if (id == null || id.isBlank()) {
@@ -135,7 +135,7 @@ public final class FavoritesJson {
         String name = stringField(object, "name");
         boolean group = Boolean.TRUE.equals(object.get("group"));
         if (group) {
-            FavoriteNode node = new FavoriteNode(id, name == null || name.isBlank() ? "名称未設定" : name, true, null);
+            FavoriteNode node = new FavoriteNode(id, name == null || name.isBlank() ? com.fastexplorer.Messages.UNNAMED : name, true, null);
             Object children = object.get("children");
             if (children instanceof List<?> list) {
                 for (Object child : list) {
@@ -174,7 +174,7 @@ public final class FavoritesJson {
         Object parseValue() {
             skip();
             if (index >= text.length()) {
-                throw error("値がありません");
+                throw error("Missing value");
             }
             char c = text.charAt(index);
             if (c == '{') {
@@ -197,7 +197,7 @@ public final class FavoritesJson {
                 parseNumber();
                 return null;
             }
-            throw error("想定外の文字です: " + c);
+            throw error("Unexpected character: " + c);
         }
 
         private Map<String, Object> parseObject() {
@@ -256,7 +256,7 @@ public final class FavoritesJson {
                     continue;
                 }
                 if (index >= text.length()) {
-                    throw error("文字列が閉じていません");
+                    throw error("Unterminated string");
                 }
                 char escaped = text.charAt(index++);
                 switch (escaped) {
@@ -268,16 +268,16 @@ public final class FavoritesJson {
                     case 't' -> value.append('\t');
                     case 'u' -> {
                         if (index + 4 > text.length()) {
-                            throw error("\\u が途中で終わっています");
+                            throw error("Truncated \\u escape");
                         }
                         int code = Integer.parseInt(text.substring(index, index + 4), 16);
                         value.append((char) code);
                         index += 4;
                     }
-                    default -> throw error("不明なエスケープです");
+                    default -> throw error("Unknown escape");
                 }
             }
-            throw error("文字列が閉じていません");
+            throw error("Unterminated string");
         }
 
         private boolean parseBoolean() {
@@ -289,7 +289,7 @@ public final class FavoritesJson {
                 index += 5;
                 return false;
             }
-            throw error("真偽値ではありません");
+            throw error("Not a boolean");
         }
 
         private void parseNumber() {
@@ -319,7 +319,7 @@ public final class FavoritesJson {
         private void expect(String token) {
             skip();
             if (!text.startsWith(token, index)) {
-                throw error(token + " が必要です");
+                throw error(token + " expected");
             }
             index += token.length();
         }

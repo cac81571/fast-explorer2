@@ -1,69 +1,69 @@
 # Fast Explorer
 
-Windows のファイルサーバー（UNC / SMB）を、エクスプローラーより速く一覧するための軽量ファイルエクスプローラーです。一覧は PowerShell の `Get-ChildItem` に近づけ、名前と基本属性だけを読みます。
+A lightweight file explorer for Windows file servers (UNC / SMB). It lists folders faster than Explorer by reading names and basic attributes only, closer to PowerShell `Get-ChildItem`.
 
-## Windows エクスプローラーが遅い理由
+## Why Windows Explorer is slow
 
-エクスプローラーはフォルダを開くとき、ディレクトリのエントリを読むだけでは終わりません。表示の前後で次の処理が走ります。
+When Explorer opens a folder, reading directory entries is only the start. Extra work runs around the listing:
 
-- **シェル拡張**。右クリックメニュー、追加カラム、インフォチップなどの COM 拡張が、フォルダごとに読み込まれます。ネットワーク共有では、この読み込み自体が往復になります。
-- **サムネイルとプレビュー**。画像、PDF、Office 文書などは中身を開いて縮小画像やプレビューを作ります。共有上のファイルでは、一覧に不要な読み取りがファイル数だけ増えます。
-- **プロパティハンドラ**。サイズや更新日時以外の詳細（タグ、撮影日、ページ数など）を、ファイル種別ごとのハンドラが取りにいきます。
-- **アイコンの解決とアイコンキャッシュ**。ファイルごとに関連付けアイコンを引きます。`FileSystemView.getSystemIcon` を 1 件ずつ呼ぶのと同じ種類のコストです。
+- **Shell extensions.** Context menus, extra columns, and info tips load COM extensions per folder. On network shares, that load alone means round trips.
+- **Thumbnails and previews.** Images, PDFs, and Office files are opened to build thumbnails. On shares that adds unread-for-listing traffic per file.
+- **Property handlers.** Details beyond size and modified time (tags, capture date, page count, …) are fetched by per-type handlers.
+- **Icon resolution and the icon cache.** Each file pulls its association icon — the same class of cost as calling `FileSystemView.getSystemIcon` one by one.
 
-遅延の大きい共有では、この「1 ファイルあたりの追加ラウンドトリップ」がそのまま待ち時間になります。`Get-ChildItem` は `FindFirstFile` / `FindNextFile` で名前と基本属性を取るだけなので、体感が違います。Fast Explorer はそのやり方に寄せています。
+On high-latency shares, those per-file round trips become wait time. `Get-ChildItem` only uses `FindFirstFile` / `FindNextFile` for name and basic attributes, so it feels different. Fast Explorer follows that approach.
 
-## 設計
+## Design
 
-- 一覧は Java NIO の `DirectoryStream`（`Files.newDirectoryStream`）だけです。`File.listFiles` も、シェル拡張も使いません。
-- アイコンはフォルダ用とファイル用（とリンク用）の汎用画像だけです。ファイルごとのアイコン解決、サムネイル、プロパティハンドラはありません。
-- 属性は `BasicFileAttributes` の 1 回分だけです。Windows の `DirectoryStream` は `FindNextFile` の `WIN32_FIND_DATA` を内部の `BasicFileAttributesHolder` としてパスに載せます。`Files.readAttributes` はそのキャッシュを見ないので、JVM に `--add-opens java.base/sun.nio.fs=ALL-UNNAMED` を付けてホルダを直接読みます。載っていないエントリ（`FindFirstFile` の先頭 1 件、Linux、フラグなし起動）だけ `Files.readAttributes` を 1 回呼びます。サイズを保存するのは通常ファイルだけです。ディレクトリは「—」と出します。
-- 結果はユーザーホームの埋め込み H2（`~/.fastexplorer`）に保存します。ファイル名は小文字化した列 `name_lower` にインデックスがあります。
-  - **期限内**: キャッシュをすぐ出して終わります。
-  - **期限切れ**: キャッシュをすぐ出し、裏で取り直してから表を差し替えます（stale-while-revalidate）。取り直しに失敗したときは、キャッシュを残してエラーを出します。
-- 検索は、まず H2 の `LIKE`（インデックス付きの `name_lower`）で現在のフォルダ以下を引き、すぐに表示します。拡張子を指定したときは、小文字の `ext` 列（インデックス付き）で絞ってから返します。そのあと、キャッシュが無いフォルダと期限切れのフォルダだけをバックグラウンドで歩き、同じ条件で結果をキャッシュへ書きながら表へ流します。中止できます。
-- ファイルシステムと DB はバックグラウンドスレッドです。別のフォルダへ移ると、前の一覧は世代番号で捨てます。ステータスバーに件数、所要時間、キャッシュかファイルシステムかを出します。
-- 左側のお気に入りはグループ（入れ子可）とフォルダのツリーです。クリックでそのパスを開きます。UNC でも、開く処理はバックグラウンドなので画面は止まりません。内容は `favorites.json` に保存します。
-- アクセス拒否、見つからないパス、応答しないサーバー、タイムアウトはダイアログで止めず、画面上のメッセージにします。ネイティブ呼び出しが割り込めない場合でも、待ち受け側はタイムアウトで戻ります（残った処理はデーモンスレッドです）。
+- Listings use Java NIO `DirectoryStream` (`Files.newDirectoryStream`) only. No `File.listFiles`, no shell extensions.
+- Icons are generic folder / file / link images only. No per-file icon resolution, thumbnails, or property handlers.
+- Attributes come from one `BasicFileAttributes` snapshot. On Windows, `DirectoryStream` attaches `FindNextFile`’s `WIN32_FIND_DATA` as an internal `BasicFileAttributesHolder` on the path. `Files.readAttributes` does not use that cache, so the JVM is started with `--add-opens java.base/sun.nio.fs=ALL-UNNAMED` and the holder is read directly. Only entries without it (`FindFirstFile`’s first entry, Linux, or a launch without the flag) call `Files.readAttributes` once. Size is stored for regular files only; directories show “—”.
+- Results are stored in embedded H2 under the user home (`~/.fastexplorer`). File names are indexed in a lowercased `name_lower` column.
+  - **Within TTL:** show the cache and stop.
+  - **Expired:** show the cache immediately, refresh in the background, then swap the table (stale-while-revalidate). On refresh failure, keep the cache and show an error.
+- Search first queries H2 with `LIKE` on indexed `name_lower` under the current folder and shows hits immediately. With extensions set, it also filters on the lowercased indexed `ext` column. Then it walks only uncached or expired folders in the background, writing matching hits to the cache and streaming them into the table. Search can be cancelled.
+- Filesystem and DB work run on background threads. Navigating away discards the previous listing by generation. The status bar shows count, elapsed time, and cache vs file system.
+- The left favorites panel is a tree of groups (nestable) and folders. Click opens that path. UNC opens also run in the background so the UI stays responsive. Content is saved in `favorites.json`.
+- Access denied, missing paths, unreachable servers, and timeouts use on-screen messages instead of blocking dialogs. Even when a native call cannot be interrupted, the waiter returns on timeout (leftover work stays on a daemon thread).
 
-## 必要環境
+## Requirements
 
 - JDK 21
-- Maven 3.8 以降
-- Windows 10 / 11（UNC を開く場合）
+- Maven 3.8+
+- Windows 10 / 11 (for UNC)
 
-Linux でもローカルディスクに対するビルド、テスト、起動はできます。UNC の実体は Windows 向けです。
+Linux builds, tests, and local-disk runs work. UNC is aimed at Windows.
 
-## ビルド
+## Build
 
 ```bat
 mvn test
 mvn -DskipTests package
 ```
 
-成果物は依存関係を同梱した `target\fast-explorer.jar` です。
+The fat JAR is `target\fast-explorer.jar`.
 
-## 起動（Windows）
+## Run (Windows)
 
-コマンドプロンプト:
+Command Prompt:
 
 ```bat
 java --add-opens java.base/sun.nio.fs=ALL-UNNAMED --add-exports java.base/sun.nio.fs=ALL-UNNAMED -jar target\fast-explorer.jar
 ```
 
-共有を直接開く:
+Open a share directly:
 
 ```bat
 java --add-opens java.base/sun.nio.fs=ALL-UNNAMED --add-exports java.base/sun.nio.fs=ALL-UNNAMED -jar target\fast-explorer.jar \\fileserver\share\projects
 ```
 
-`run.bat` は同じフラグで JAR を起動します。
+`run.bat` starts the JAR with the same flags:
 
 ```bat
 run.bat \\fileserver\share\projects
 ```
 
-`--add-opens` は、列挙時に付いている属性キャッシュを読むためのフラグです。JAR をダブルクリックした場合、Windows ではフラグ付きで 1 回だけ再起動します。フラグが無くても動きますが、そのときはエントリごとに `readAttributes` します。
+`--add-opens` lets the app read attribute caches attached during enumeration. Double-clicking the JAR on Windows relaunches once with the flags. Without them it still runs, but calls `readAttributes` per entry.
 
 Linux / macOS:
 
@@ -74,143 +74,147 @@ Linux / macOS:
 
 ### VS Code
 
-フォルダを開き、Extension Pack for Java で Maven プロジェクトとして読み込みます。`.vscode/launch.json` の **Fast Explorer** を実行すると、上の JVM フラグ付きで起動します。テスト実行用のフラグは `.vscode/settings.json` にあります。
+Open the folder and load it as a Maven project with Extension Pack for Java. Run **Fast Explorer** from `.vscode/launch.json` for the JVM flags above. Test flags live in `.vscode/settings.json`.
 
-## 使い方
+## Usage
 
-- アドレス欄に `\\server\share\folder` または `D:\data` を入れて Enter（相対パスは現在のフォルダ基準）
-- フォルダをダブルクリックまたは Enter で開く。ファイルは Windows の関連付け（`Desktop.open`）で開く
-- 戻る / 進む / 上へ（Alt+← / Alt+→ / Alt+↑、一覧にフォーカスがあるときは Backspace で上へ）
-- F5 または「更新」で、キャッシュを表示したうえで取り直す
-- 検索条件は 4 つの欄です。含める(ファイル)、除外(ファイル)、含める(フォルダ)、除外(フォルダ)。カンマ、空白、セミコロンで複数指定でき、大文字小文字は区別しません。`*` と `?` はワイルドカード、それ以外は部分一致です。含めるが空ならすべてが対象です。ファイルの条件はファイル名だけを見ます。フォルダの条件は、検索を始めたフォルダからの相対パスにあるフォルダ名を見ます（`src/main` のようにスラッシュを含む指定はパス全体）。除外(フォルダ) に入れた `node_modules` や `.git`、`target` は結果から外し、検索の歩きとインデックス作成でも中に入りません
-- 検索結果の「場所」は、初期状態では検索を始めたフォルダからの相対パスです（`sub\dir\file.txt`）。「相対 / 絶対」でフルパスに切り替えられ、設定の `path.display` に残ります。行にマウスを載せるとフルパスが出ます。場所列はその表示文字列で並べ替えできます
-- 右クリックの「パスをコピー」から、フルパス、相対パス、ファイル名、フォルダ名（ファイルなら親フォルダ名）をコピーできます。複数選択したときは 1 行に 1 件で、Windows では CRLF です
-- 拡張子欄は `java, xml, .txt` のようにカンマや空白で複数指定できる。空欄はすべて。最後のドットより後ろだけを見る（`archive.tar.gz` は `gz`、`.gitignore` は拡張子なし）。大文字小文字は区別しない。横の一覧から文書・表計算・画像・ソースを入れることもでき、使った指定は「最近」に残る
-- 検索は「検索」ボタン、または条件欄・拡張子欄で Enter（履歴のドロップダウンが閉じているとき）だけで始まります。拡張子のプリセット、履歴の選択、「フォルダを含める」、「相対 / 絶対」、「インデックスを使う」では検索を始めません。検索タブのステータスバーに、その検索の対象フォルダが出ます
-- 「インデックスを使う」は既定でオンです。オンなら一覧キャッシュを TTL に関係なく使い、未キャッシュのフォルダだけファイルシステムを歩きます。オフだと毎回ファイルシステムだけを歩きます。いまのフォルダをカバーするインデックスがあるときは、その作成日時を「フォルダパス表示」の左側に表示します
-- 「フォルダを含める」を外すと、今開いている一覧からフォルダを隠します（検索は始めません）。検索結果に対しては、次に検索を実行したときに効きます。拡張子の入力も、一覧表示中はすぐ絞り込み、検索中は Enter か「検索」まで待ちます
-- 「ダーク」「ライト」で外観を切り替え（設定ファイルに保存）
-- Ctrl+L でアドレス欄、Ctrl+F で検索欄
-- 戻る / 進む / 上へは矢印ボタンです。使えないときは薄くなります
+- Enter `\\server\share\folder` or `D:\data` in the address bar and press Enter (relative paths are based on the current folder)
+- Double-click or Enter opens a folder. Files open with the Windows association (`Desktop.open`)
+- Back / Forward / Up (Alt+← / Alt+→ / Alt+↑; Backspace goes up when the list has focus)
+- F5 or Refresh shows the cache then reloads
+- Search filters: Include/Exclude for file, folder, and extension. Separate with commas, spaces, or semicolons (case-insensitive). `*` and `?` are wildcards; otherwise substring match. Empty include means everything. File rules match file names only. Folder rules match folder names on the relative path from the search root (`src/main` matches the whole path segment). Exclude folders such as `node_modules`, `.git`, and `target` are omitted from results and are not entered during search or indexing
+- Grep uses ripgrep on the current folder (F4). Optionally apply the same include/exclude filters. F3 runs name search. Esc cancels. Hold Ctrl with F3/F4 or the button to open a new tab; otherwise the current search/grep tab is reused
+- Location in search results is relative to the search root by default. Hover a row for the full path. The location column sorts by the displayed string
+- Context menu **Copy path** can copy full path, relative path, file name, or folder path. Multi-select copies one entry per line (CRLF on Windows)
+- Extension fields accept `java, xml, .txt` (comma/space separated). Empty means all. Only the suffix after the last dot counts (`archive.tar.gz` → `gz`; `.gitignore` has no extension). Case-insensitive
+- Dark / Light theme toggle (saved in settings)
+- Ctrl+L focuses the address bar
+- Back / Forward / Up are arrow buttons and dim when unavailable
 
-### 右クリック
+### Context menu
 
-一覧でも検索結果でも、行を右クリックします。
+Works on list and search results.
 
-- フォルダ: 「エクスプローラーで開く」「インデックス作成」。お気に入りのフォルダでも同じことができます
-- ファイル: 「ファイルの場所をエクスプローラーで開く」。`explorer.exe /select,"パス"` で、UNC でもそのファイルを選択した状態で開きます
-- ファイル: 「オリジナルを開く」で、サーバー上のファイルを関連付けアプリで直接開きます。「外部エディタで開く」は設定したエディタでサーバー上のファイルを開きます（設定 → 外部エディタを設定）
-- ファイル: 「ローカルのキャッシュを開く」と「ローカルのキャッシュを読取り専用で開く」。共有上のファイルを `filecache` にコピーしてから関連付けで開きます。サイズと更新日時が前回と同じならコピーせず、ローカルのコピーをすぐ開きます。コピーは一時ファイルに書いてから置き換え、サーバーへの書き戻しはしません。読取り専用は、開く前にローカル側だけ読み取り専用にします
-- 「パスをコピー」から、フルパス、相対パス、ファイル名、フォルダ名をコピーできます
-- エクスプローラーの項目は Windows 以外では使えません（メニューは残し、無効になります）
+- Folder: **Open in Explorer**, **Build index**. Same actions on favorite folders
+- File: **Reveal in Explorer** (`explorer.exe /select,"path"`, works on UNC)
+- File: **Open original** with the associated app on the server; **Open in external editor** with the configured editor (Settings → Set external editor)
+- File: **Open local cache copy** / **Open local cache copy read-only**. Copies from the share into `filecache`, then opens with the association. Same size and modified time skips the copy. Writes go to a temp file then replace; nothing is written back to the server. Read-only marks the local file before opening
+- **Copy path** for full / relative / name / folder path
+- Explorer actions are Windows-only (menu stays, items disabled elsewhere)
 
-コピー中はステータスバーに進み具合が出ます。「中止」で中断できます。メニューの「ローカルキャッシュを開く」「ローカルキャッシュを消去」で保存先を開いたり、古いコピーから捨てたりできます。上限を超えると、使っていないコピーから消します。
+While copying, the status bar shows progress; **Cancel** stops it. **Open local cache** / **Clear local cache** in the menu open the store or purge old copies. Over the size limit, unused copies are removed first.
 
-### インデックス
+### Index
 
-フォルダの右クリック、お気に入り、または「表示 → このフォルダをインデックス」で、そのフォルダ以下の一覧を H2 に先に書きます。あとからの検索はインデックスに当たりやすくなります。走査は専用の 1 スレッドで、画面や通常の移動は止めません。到達できないフォルダは飛ばして続けます。同じパスや親子関係にある実行中のジョブがあるときは、新しいジョブは始めません。再インデックス時は各フォルダを再列挙し、名前・種類・サイズ・更新日時がキャッシュと同じなら H2 への書き込みを飛ばします（差分スキップ）。進捗のメタデータ保存も間引きます。
+Folder context menu, favorites, or **View → Index this folder** walks that tree into H2 so later searches hit the index more often. Indexing uses one dedicated thread and does not block the UI or normal navigation. Unreachable folders are skipped. Overlapping jobs for the same path or a parent/child are not started. On reindex, folders that match name/kind/size/modified in the cache skip the H2 write. Progress metadata saves are throttled.
 
-右の「インデックス」タブに、パス、状態（完了 / 実行中 / 中断 / エラー）、最終実行時刻、フォルダ数、ファイル数、所要時間が出ます。実行中は件数が更新されます。ダブルクリックでそのフォルダを開きます。再インデックス、中止、削除（確認あり。その範囲の検索キャッシュも消します）ができます。
+The **Index** tab shows path, status (Done / Running / Cancelled / Error), last run time, folder count, file count, and duration. Counts update while running. Double-click opens the folder. Reindex, cancel, and delete (with confirm; also clears matching search cache) are available.
 
-### 入力履歴と前回のフォルダ
+### Input history and last folder
 
-アドレス、4 つの検索条件、拡張子は履歴付きの入力欄です。新しいものが上で、同じ文字列は大文字小文字を無視して 1 件にまとまります。入力すると履歴から補完します。ドロップダウンを開いて Delete、または右クリックの「この履歴を削除」で 1 件消せます。「ファイル → 入力履歴を消去」で全部消します。件数の上限は `history.max.entries`（既定 50）です。
+Address, search filters, extensions, and Grep have history fields. Newest first; duplicates merge case-insensitively. Typing completes from history. Open the dropdown and press Delete, or use **Remove this history entry** on the context menu. **File → Clear input history** clears all. Cap is `history.max.entries` (default 50).
 
-起動時は、前回開けたフォルダを裏で開きます。コマンドにパスを渡したときはそちらが優先です。前回のフォルダが応答しないときは、キャッシュがあればそれを出し、無ければホームを表示します。起動自体は待ちません。
+On launch, the last opened folder loads in the background. A CLI path wins. If the previous folder does not respond, cached data is shown when available, otherwise home. Startup does not wait.
 
-### お気に入り
+### Favorites
 
-ウィンドウ左側のツリーです。境目はドラッグで変えられ、位置は設定ファイルに残ります。
+Tree on the left. Drag the divider to resize; position is saved.
 
-- 「現在を追加」で、今開いているフォルダを追加する。グループを選んでいるとその中に入る
-- 一覧のフォルダを右クリックして「お気に入りに追加」、またはツリーへドラッグする。右クリックでの追加も、選択中のグループがあればその中に入る
-- 「グループ」で分類用のフォルダを作る。グループの中にグループも置ける
-- 右クリックで名前の変更、削除、上へ / 下へ、別のグループへの「移動」。グループでは「配下を全て展開」でその下をすべて開ける。ツリー内のドラッグでも並べ替えとグループ間の移動ができる
-- 上の入力欄は表示名とパスを部分一致で絞る（大文字小文字は区別しない）。一致した項目の親グループは残る。グループ名が一致したときは、その中身をすべて出す
-- お気に入りをクリックするとそのフォルダを開く。サーバーが遅くても、一覧の読み込みは裏で行う
-- メニューの「お気に入りを書き出す…」「お気に入りを読み込む…」で同じ JSON をやり取りする。読み込みは現在のツリーを置き換える
+- **Add current** adds the open folder (into the selected group if any)
+- Right-click a list folder → **Add to favorites**, or drag onto the tree
+- **Group** creates a category; groups may nest
+- Right-click to rename, delete, move up/down, or **Move** to another group. Groups get **Expand all under**. Drag within the tree to reorder or reparent
+- The filter field matches display name and path (case-insensitive). Matching items keep their parent groups; a matching group shows all of its children
+- Click a favorite to open it; listing still loads in the background on slow servers
+- **Export favorites…** / **Import favorites…** exchange the same JSON. Import replaces the current tree
 
-保存先は設定フォルダの `favorites.json` です。
+Saved as `favorites.json` in the settings folder.
 
-## 設定
+## Settings
 
-初回起動で次のファイルを作ります。
+Created on first launch:
 
 - Windows: `%USERPROFILE%\.fastexplorer\config.properties`
 - Linux: `~/.fastexplorer/config.properties`
 
 ```properties
-# キャッシュの有効期限（秒）。期限内はキャッシュだけを表示します。
-# 0 にすると、キャッシュをすぐ表示したあと毎回ファイルシステムで更新します。
+# Cache TTL in seconds. Within TTL, only the cache is shown.
+# 0 shows the cache immediately, then always refreshes from the file system.
 cache.ttl.seconds=3600
 
-# フォルダ 1 つあたりのタイムアウト（秒）
+# Per-folder listing timeout in seconds
 listing.timeout.seconds=30
 
-# 検索時に歩くフォルダ数の上限
+# Max folders walked during search
 search.max.directories=5000
 
-# 検索結果の上限
+# Max search results
 search.max.results=5000
 
-# light または dark
+# light or dark
 theme=light
 
-# 固定の起動パス（任意）。last.path が空のときだけ使います。コマンド引数があるときは引数が優先されます。
+# Fixed start path (optional). Used only when last.path is empty. CLI args win.
 initial.path=
 
-# お気に入りパネルと一覧の境目（ピクセル）
+# Favorites / list divider position in pixels
 favorites.divider=260
 
-# 前回表示していたフォルダ。次回起動時に開きます。コマンド引数があるときはそちらが優先されます。
+# Last folder shown. Opened on next launch. CLI args win.
 last.path=
 
-# アドレス・検索・拡張子の履歴の最大件数
+# Max address / search / extension history entries
 history.max.entries=50
 
-# ローカルファイルキャッシュ。空なら設定フォルダの filecache。上限は MB
+# Local file cache. Empty means filecache under the settings folder. Limit is MB
 filecache.dir=
 filecache.max.mb=2048
 
-# インデックス作成で潜る深さ。0 は制限なし
+# Index walk depth. 0 means unlimited
 index.max.depth=0
 
-# 検索結果の場所。relative（検索を始めたフォルダから）または absolute
+# Search result location: relative (from search root) or absolute
 path.display=relative
 
-# サブフォルダも検索する
+# Also search subfolders
 search.subfolders=true
 
-# 検索でインデックス（名前キャッシュ）を使う
+# Use the name cache (index) when searching
 search.use.index=true
 
-# 外部エディタの実行ファイル（右クリックの「外部エディタで開く」）
-# 例: C:\\Program Files\\Microsoft VS Code\\Code.exe
+# Folder names always excluded from search, Grep, and indexing. Comma-separated
+search.exclude.dirs=.git,node_modules,target,.svn,.hg,__pycache__,.idea,.vs
+
+# External editor executable (context menu “Open in external editor”)
+# Example: C:\\Program Files\\Microsoft VS Code\\Code.exe
 external.editor=
+
+# ripgrep (rg) executable. Empty uses rg on PATH
+ripgrep.path=
 ```
 
-キャッシュ DB は同じフォルダの `cache.mv.db`、お気に入りは `favorites.json`、入力履歴は `history`、インデックスの記録は `index-meta` です。メニューの「設定フォルダを開く」からも開けます。数値として読めない項目は既定値に戻します。
+The cache DB is `cache.mv.db` in the same folder, favorites `favorites.json`, history `history`, index metadata `index-meta`. **File → Open settings folder** opens it. Unreadable numeric values fall back to defaults.
 
-## テスト
+## Tests
 
-GUI は不要です。一時ディレクトリと H2 で、一覧、お気に入り、拡張子、ファイルキャッシュ、インデックス、入力履歴を検証します。
+No GUI required. Temporary directories and H2 cover listing, favorites, extensions, file cache, index, and history.
 
 ```bat
 mvn test
 ```
 
-JAR の疎通確認（画面なし）:
+Headless JAR smoke check:
 
 ```bat
 java -jar target\fast-explorer.jar --self-check
 ```
 
-`self-check: OK` と出て終了コード 0 なら、一覧・キャッシュ・名前検索・お気に入りの保存が通っています。
+`self-check: OK` with exit code 0 means listing, cache, name search, and favorites save work.
 
-## 制限
+## Limits
 
-- 応答しないサーバーへの最初のシステムコールは、Java から中断できないことがあります。タイムアウト後に画面の待ちは終わりますが、その処理用デーモンスレッドが残ることがあります。アプリ終了の妨げにはしません。
-- 検索の `LIKE '%キーワード%'` は部分一致です。インデックスが最も効くのは前方一致ですが、キャッシュ済みの名前はファイルシステムより先に返します。
-- 検索は現在のフォルダ以下で、歩くフォルダ数に上限があります。ドライブ直下から広い検索を掛けると、上限まで共有を歩きます。中止できます。
-- ディレクトリへのシンボリックリンクは、リンク先の中までは自動では歩きません。ジャンクションなどで列挙結果がディレクトリになるものはフォルダとして開きます。
-- サムネイル、プレビュー、エクスプローラーの拡張列は入れていません。
+- The first system call to an unresponsive server may be uninterruptible from Java. After timeout the UI stops waiting, but a daemon thread for that call may remain. It does not block app exit.
+- Search `LIKE '%keyword%'` is substring. Prefix matches use the index best, but cached names still return before walking the file system.
+- Search is under the current folder with a folder-walk cap. Broad searches from a drive root walk the share up to that cap. Cancellable.
+- Directory symlinks are not followed into automatically. Junctions that enumerate as directories open as folders.
+- No thumbnails, previews, or Explorer extra columns.

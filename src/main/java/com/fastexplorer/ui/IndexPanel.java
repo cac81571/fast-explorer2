@@ -1,5 +1,6 @@
 package com.fastexplorer.ui;
 
+import com.fastexplorer.Messages;
 import com.fastexplorer.index.IndexRecord;
 import com.formdev.flatlaf.FlatClientProperties;
 
@@ -97,7 +98,7 @@ public final class IndexPanel extends JPanel {
     private JPanel toolbar() {
         JPanel bar = new JPanel();
         bar.setLayout(new BoxLayout(bar, BoxLayout.X_AXIS));
-        filter.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "パスで絞り込み");
+        filter.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, Messages.INDEX_FILTER_PLACEHOLDER);
         filter.setName("indexFilter");
         int fieldHeight = filter.getPreferredSize().height;
         filter.setPreferredSize(new Dimension(480, fieldHeight));
@@ -120,13 +121,13 @@ public final class IndexPanel extends JPanel {
         });
         bar.add(filter);
         bar.add(Box.createHorizontalStrut(8));
-        bar.add(button("開く", () -> act(open)));
+        bar.add(button(Messages.INDEX_OPEN, () -> act(open)));
         bar.add(Box.createHorizontalStrut(4));
-        bar.add(button("再インデックス", () -> act(reindex)));
+        bar.add(button(Messages.INDEX_REINDEX, () -> act(reindex)));
         bar.add(Box.createHorizontalStrut(4));
-        bar.add(button("中止", () -> act(cancel)));
+        bar.add(button(Messages.CANCEL, () -> act(cancel)));
         bar.add(Box.createHorizontalStrut(4));
-        bar.add(button("削除", () -> act(delete)));
+        bar.add(button(Messages.INDEX_DELETE, () -> act(delete)));
         bar.add(Box.createHorizontalGlue());
         return bar;
     }
@@ -154,10 +155,10 @@ public final class IndexPanel extends JPanel {
         }
         IndexRecord record = selected();
         JPopupMenu menu = new JPopupMenu();
-        menu.add(item("開く", record != null, () -> open.accept(record)));
-        menu.add(item("再インデックス", record != null, () -> reindex.accept(record)));
-        menu.add(item("中止", record != null && record.status() == IndexRecord.Status.RUNNING, () -> cancel.accept(record)));
-        menu.add(item("インデックスを削除", record != null, () -> delete.accept(record)));
+        menu.add(item(Messages.INDEX_OPEN, record != null, () -> open.accept(record)));
+        menu.add(item(Messages.INDEX_REINDEX, record != null, () -> reindex.accept(record)));
+        menu.add(item(Messages.CANCEL, record != null && record.status() == IndexRecord.Status.RUNNING, () -> cancel.accept(record)));
+        menu.add(item(Messages.INDEX_DELETE_MENU, record != null, () -> delete.accept(record)));
         menu.show(table, event.getX(), event.getY());
     }
 
@@ -196,7 +197,14 @@ public final class IndexPanel extends JPanel {
     }
 
     private static final class IndexTableModel extends AbstractTableModel {
-        private static final String[] COLUMNS = {"パス", "状態", "最終インデックス", "フォルダ数", "ファイル数", "所要時間"};
+        private static final String[] COLUMNS = {
+                Messages.INDEX_COL_PATH,
+                Messages.INDEX_COL_STATUS,
+                Messages.INDEX_COL_LAST,
+                Messages.INDEX_COL_FOLDERS,
+                Messages.INDEX_COL_FILES,
+                Messages.INDEX_COL_DURATION
+        };
         private List<IndexRecord> rows = List.of();
 
         void setRows(List<IndexRecord> rows) {
@@ -239,10 +247,10 @@ public final class IndexPanel extends JPanel {
 
         private static String statusText(IndexRecord.Status status) {
             return switch (status) {
-                case RUNNING -> "実行中";
-                case DONE -> "完了";
-                case CANCELLED -> "中断";
-                case ERROR -> "エラー";
+                case RUNNING -> Messages.INDEX_STATUS_RUNNING;
+                case DONE -> Messages.INDEX_STATUS_DONE;
+                case CANCELLED -> Messages.INDEX_STATUS_CANCELLED;
+                case ERROR -> Messages.INDEX_STATUS_ERROR;
             };
         }
 
@@ -250,7 +258,7 @@ public final class IndexPanel extends JPanel {
             if (millis < 1000) {
                 return millis + " ms";
             }
-            return String.format(Locale.US, "%.1f 秒", millis / 1000.0);
+            return String.format(Locale.US, "%.1f s", millis / 1000.0);
         }
     }
 }

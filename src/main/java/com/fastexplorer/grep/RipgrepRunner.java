@@ -164,7 +164,7 @@ public final class RipgrepRunner {
                 || executable.indexOf('/') >= 0
                 || executable.indexOf('\\') >= 0;
         if (looksAbsolute && !Files.isRegularFile(asPath)) {
-            throw new IOException("ripgrep が見つかりません: " + executable);
+            throw new IOException("ripgrep not found: " + executable);
         }
         NameFilter names = NameFilter.parse(
                 joinTokens(options.includeFiles()),
@@ -230,7 +230,7 @@ public final class RipgrepRunner {
         int exit = process.exitValue();
         // rg: 0 = matches, 1 = no matches, 2 = error
         if (exit >= 2 && count == 0 && !truncated) {
-            throw new IOException("ripgrep がエラーで終了しました (exit " + exit + ")");
+            throw new IOException("ripgrep exited with an error (exit " + exit + ")");
         }
         return truncated;
     }

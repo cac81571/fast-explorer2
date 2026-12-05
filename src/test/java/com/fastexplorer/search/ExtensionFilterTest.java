@@ -46,7 +46,7 @@ class ExtensionFilterTest {
         assertFalse(filter.accepts("Makefile", EntryKind.FILE));
         assertFalse(filter.accepts(".gitignore", EntryKind.FILE));
         assertFalse(filter.accepts("src", EntryKind.DIRECTORY));
-        assertEquals("拡張子 txt · フォルダなし", filter.describe());
+        assertEquals("ext txt · no folders", filter.describe());
     }
 
     @Test
@@ -55,7 +55,7 @@ class ExtensionFilterTest {
         assertTrue(filter.accepts("src", EntryKind.DIRECTORY));
         assertTrue(filter.accepts("App.java", EntryKind.FILE));
         assertFalse(filter.accepts("App.kt", EntryKind.FILE));
-        assertEquals("拡張子 java", filter.describe());
+        assertEquals("ext java", filter.describe());
     }
 
     @Test
@@ -70,6 +70,6 @@ class ExtensionFilterTest {
         assertTrue(filter.accepts("App.java", EntryKind.FILE));
         assertFalse(filter.accepts("scratch.tmp", EntryKind.FILE));
         assertFalse(filter.accepts("src", EntryKind.DIRECTORY));
-        assertEquals("拡張子 java, txt · 除外 tmp, bak · フォルダなし", filter.describe());
+        assertEquals("ext java, txt · exclude tmp, bak · no folders", filter.describe());
     }
 }

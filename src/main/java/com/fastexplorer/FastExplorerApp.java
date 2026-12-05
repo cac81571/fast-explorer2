@@ -129,7 +129,7 @@ public final class FastExplorerApp {
             int code = new ProcessBuilder(command).inheritIO().start().waitFor();
             return OptionalInt.of(code);
         } catch (Exception e) {
-            System.err.println("属性キャッシュ用の再起動に失敗したため、readAttributes で続行します: " + e.getMessage());
+            System.err.println("Attribute-cache relaunch failed; continuing with readAttributes: " + e.getMessage());
             return OptionalInt.empty();
         }
     }
@@ -152,26 +152,26 @@ public final class FastExplorerApp {
 
     static FavoriteTree screenshotFavorites(Path demo) {
         FavoriteTree tree = new FavoriteTree();
-        var work = tree.addGroup(null, "仕事");
-        tree.addFolder(work.id(), "仕様書", demo.resolve("仕様書").toString());
-        tree.addFolder(work.id(), "見積", demo.resolve("見積").toString());
-        var server = tree.addGroup(null, "サーバー");
-        tree.addFolder(server.id(), "共有ドキュメント", "\\\\fileserver\\share\\docs");
-        var year = tree.addGroup(server.id(), "2026年度");
-        tree.addFolder(year.id(), "案件A", "\\\\fileserver\\share\\projects\\2026\\a");
+        var work = tree.addGroup(null, "Work");
+        tree.addFolder(work.id(), "Specs", demo.resolve("Specs").toString());
+        tree.addFolder(work.id(), "Estimates", demo.resolve("Estimates").toString());
+        var server = tree.addGroup(null, "Server");
+        tree.addFolder(server.id(), "Shared docs", "\\\\fileserver\\share\\docs");
+        var year = tree.addGroup(server.id(), "FY2026");
+        tree.addFolder(year.id(), "Project A", "\\\\fileserver\\share\\projects\\2026\\a");
         return tree;
     }
 
     static Path demoDirectory() {
         try {
             Path root = Path.of(System.getProperty("java.io.tmpdir"), "fast-explorer-demo");
-            Files.createDirectories(root.resolve("仕様書"));
-            Files.createDirectories(root.resolve("見積"));
-            Files.writeString(root.resolve("仕様書").resolve("要件.txt"), "Fast Explorer は名前と基本属性だけを読みます。\n");
-            Files.writeString(root.resolve("見積").resolve("2026-11.txt"), "項目,金額\nライセンス,0\n");
-            Files.writeString(root.resolve("メモ.txt"), "共有フォルダをすばやく一覧するためのツールです。\n");
-            Files.writeString(root.resolve("売上.csv"), "月,金額\n4月,1200\n5月,980\n");
-            Files.writeString(root.resolve("README.md"), "# サンプル\nこのフォルダは画面確認用です。\n");
+            Files.createDirectories(root.resolve("Specs"));
+            Files.createDirectories(root.resolve("Estimates"));
+            Files.writeString(root.resolve("Specs").resolve("requirements.txt"), "Fast Explorer reads names and basic attributes only.\n");
+            Files.writeString(root.resolve("Estimates").resolve("2026-11.txt"), "item,amount\nlicense,0\n");
+            Files.writeString(root.resolve("notes.txt"), "A tool for quickly listing shared folders.\n");
+            Files.writeString(root.resolve("sales.csv"), "month,amount\nApr,1200\nMay,980\n");
+            Files.writeString(root.resolve("README.md"), "# Sample\nThis folder is for UI checks.\n");
             byte[] pdf = new byte[48 * 1024];
             Files.write(root.resolve("manual.pdf"), pdf);
             return root;
@@ -182,15 +182,15 @@ public final class FastExplorerApp {
 
     static String help() {
         return """
-                Fast Explorer — 共有フォルダ向けの軽量ファイラー
+                Fast Explorer — a lightweight file browser for shared folders
 
-                使い方:
-                  java --add-opens java.base/sun.nio.fs=ALL-UNNAMED --add-exports java.base/sun.nio.fs=ALL-UNNAMED -jar fast-explorer.jar [パス]
+                Usage:
+                  java --add-opens java.base/sun.nio.fs=ALL-UNNAMED --add-exports java.base/sun.nio.fs=ALL-UNNAMED -jar fast-explorer.jar [path]
                   java -jar fast-explorer.jar --self-check
-                  java -jar fast-explorer.jar --screenshot 画像.png
+                  java -jar fast-explorer.jar --screenshot image.png
 
-                パスには \\\\server\\share\\folder や D:\\data を指定できます。
-                設定ファイルは %USERPROFILE%\\.fastexplorer\\config.properties です。
+                Paths can be \\\\server\\share\\folder or D:\\data.
+                Settings live in %USERPROFILE%\\.fastexplorer\\config.properties.
                 """;
     }
 
@@ -207,13 +207,13 @@ public final class FastExplorerApp {
                     case "--help", "-h", "/?" -> help = true;
                     case "--screenshot" -> {
                         if (i + 1 >= args.length) {
-                            throw new IllegalArgumentException("--screenshot には出力ファイルが必要です");
+                            throw new IllegalArgumentException("--screenshot requires an output file");
                         }
                         screenshot = Path.of(args[++i]);
                     }
                     default -> {
                         if (arg.startsWith("--")) {
-                            throw new IllegalArgumentException("不明なオプション: " + arg);
+                            throw new IllegalArgumentException("Unknown option: " + arg);
                         }
                         start = PathStrings.parse(arg, Path.of(System.getProperty("user.dir")));
                     }

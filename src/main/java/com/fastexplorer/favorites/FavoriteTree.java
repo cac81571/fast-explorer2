@@ -129,7 +129,7 @@ public final class FavoriteTree {
         return childrenOf(parentOf(node)).indexOf(node);
     }
 
-    /** Groups in tree order, each with a breadcrumb such as {@code 仕事 / 2026年度}. */
+    /** Groups in tree order, each with a breadcrumb such as {@code Work / FY2026}. */
     public List<GroupRef> groups() {
         List<GroupRef> refs = new ArrayList<>();
         collectGroups(roots, "", refs);
@@ -264,7 +264,7 @@ public final class FavoriteTree {
 
     private static String cleanName(String name) {
         String trimmed = name == null ? "" : name.trim();
-        return trimmed.isEmpty() ? "名称未設定" : trimmed;
+        return trimmed.isEmpty() ? com.fastexplorer.Messages.UNNAMED : trimmed;
     }
 
     private static String newId() {

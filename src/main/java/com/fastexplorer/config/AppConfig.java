@@ -262,63 +262,63 @@ public final class AppConfig {
     public void save() throws IOException {
         Files.createDirectories(dataDir);
         String text = """
-                # Fast Explorer 設定
-                # キャッシュの有効期限（秒）。期限内はキャッシュだけを表示します。
-                # 0 にすると、キャッシュをすぐ表示したあと毎回ファイルシステムで更新します。
+                # Fast Explorer settings
+                # Cache TTL in seconds. Within TTL, only the cache is shown.
+                # 0 shows the cache immediately, then always refreshes from the file system.
                 cache.ttl.seconds=%d
 
-                # フォルダ 1 つあたりのタイムアウト（秒）。応答しない共有で画面が止まり続けるのを防ぎます。
+                # Per-folder listing timeout in seconds. Prevents a hung share from freezing the UI.
                 listing.timeout.seconds=%d
 
-                # 検索時に歩くフォルダ数の上限。現在のフォルダ以下が対象です。
+                # Max folders walked during search, under the current folder.
                 search.max.directories=%d
 
-                # 検索結果の上限。
+                # Max search results.
                 search.max.results=%d
 
-                # light または dark
+                # light or dark
                 theme=%s
 
-                # 固定の起動パス（任意）。last.path が空のときだけ使います。コマンド引数があるときは引数が優先されます。
+                # Fixed start path (optional). Used only when last.path is empty. CLI args win.
                 initial.path=%s
 
-                # お気に入りパネルと一覧の境目（ピクセル）
+                # Favorites / list divider position in pixels
                 favorites.divider=%d
 
-                # 検索欄で使った拡張子。| 区切り。
+                # Recent extensions from the search field, | separated.
                 search.recent.extensions=%s
 
-                # 前回表示していたフォルダ。次回起動時に開きます。コマンド引数があるときはそちらが優先されます。
+                # Last folder shown. Opened on next launch. CLI args win.
                 last.path=%s
 
-                # アドレス・検索・拡張子の履歴の最大件数
+                # Max address / search / extension history entries
                 history.max.entries=%d
 
-                # ローカルファイルキャッシュ。空なら設定フォルダの filecache
+                # Local file cache. Empty means filecache under the settings folder
                 filecache.dir=%s
 
-                # ローカルファイルキャッシュの上限（MB）
+                # Local file cache size limit (MB)
                 filecache.max.mb=%d
 
-                # インデックス作成の深さ。0 は制限なし
+                # Index walk depth. 0 means unlimited
                 index.max.depth=%d
 
-                # 検索結果の場所。relative（検索を始めたフォルダから）または absolute
+                # Search result location: relative (from search root) or absolute
                 path.display=%s
 
-                # サブフォルダも検索する
+                # Also search subfolders
                 search.subfolders=%s
 
-                # Grep で上の検索条件（含める／除外）を使う
+                # Apply the include/exclude filters above when Grepping
                 grep.apply.filters=%s
 
-                # 検索・Grep・インデックスで常に除外するフォルダ名。カンマ区切り。空欄ですべて解除
+                # Folder names always excluded from search, Grep, and indexing. Comma-separated. Empty clears all
                 search.exclude.dirs=%s
 
-                # 外部エディタの実行ファイル。右クリックの「外部エディタで開く」で使います
+                # External editor executable for "Open in external editor"
                 external.editor=%s
 
-                # ripgrep（rg）の実行ファイル。空なら PATH 上の rg を使います
+                # ripgrep (rg) executable. Empty uses rg on PATH
                 ripgrep.path=%s
                 """.formatted(
                 cacheTtlSeconds,

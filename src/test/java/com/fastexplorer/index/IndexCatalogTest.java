@@ -53,7 +53,7 @@ class IndexCatalogTest {
                     1_000, 2_000, 4, 9, 1_000, 1, "", 0));
             catalog.save(new IndexRecord(
                     "/other", "D:\\other", IndexRecord.Status.ERROR,
-                    3_000, 3_100, 0, 0, 100, 1, "アクセスが拒否されました", 1));
+                    3_000, 3_100, 0, 0, 100, 1, "Access denied", 1));
         }
         try (IndexCatalog reopened = IndexCatalog.open(database)) {
             assertEquals(IndexRecord.Status.DONE, reopened.find("/share/docs").orElseThrow().status());

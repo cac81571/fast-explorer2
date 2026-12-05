@@ -181,14 +181,14 @@ public final class SearchResultTab {
         int rowCount = Math.min(hits.size(), cap);
         String detail;
         if (finished) {
-            detail = Messages.SEARCH_DONE + " · 走査 " + scanned + " フォルダ";
+            detail = Messages.SEARCH_DONE + " · " + Messages.scannedFolders(scanned);
         } else if (scanned == 0) {
             detail = Messages.SEARCH_FROM_CACHE;
         } else {
-            detail = Messages.SEARCH_FROM_CACHE + " · 走査 " + scanned + " フォルダ";
+            detail = Messages.SEARCH_FROM_CACHE + " · " + Messages.scannedFolders(scanned);
         }
         if (errors > 0) {
-            detail += " · 失敗 " + errors;
+            detail += " · " + Messages.SEARCH_FAILED + " " + errors;
         }
         String filterText = filter.describe();
         if (!filterText.isEmpty()) {

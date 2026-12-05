@@ -65,7 +65,7 @@ public final class SelfCheck {
                 }
             }
             FavoriteTree favorites = new FavoriteTree();
-            var group = favorites.addGroup(null, "仕事");
+            var group = favorites.addGroup(null, "Work");
             favorites.addFolder(group.id(), "alpha", "\\\\server\\share\\alpha");
             Path favoritesFile = temp.resolve("favorites.json");
             FavoritesStore.save(favoritesFile, favorites);

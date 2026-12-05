@@ -57,7 +57,7 @@ public final class FileContentCache implements AutoCloseable {
                 statement.execute(SCHEMA);
             }
         } catch (IOException | SQLException | ClassNotFoundException e) {
-            throw new IllegalStateException("ファイルキャッシュを開けません: " + root, e);
+            throw new IllegalStateException("Cannot open file cache: " + root, e);
         }
     }
 
@@ -112,7 +112,7 @@ public final class FileContentCache implements AutoCloseable {
             return hit;
         }
         if (cancelled != null && cancelled.getAsBoolean()) {
-            throw new CancellationException("コピーを中止しました");
+            throw new CancellationException("Copy cancelled");
         }
         Path dest = FileCachePaths.resolve(root, sourcePath);
         Files.createDirectories(dest.getParent());
@@ -210,7 +210,7 @@ public final class FileContentCache implements AutoCloseable {
             int read;
             while ((read = in.read(buffer)) >= 0) {
                 if (cancelled != null && cancelled.getAsBoolean()) {
-                    throw new CancellationException("コピーを中止しました");
+                    throw new CancellationException("Copy cancelled");
                 }
                 out.write(buffer, 0, read);
                 copied += read;

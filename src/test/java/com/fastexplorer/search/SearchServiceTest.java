@@ -237,7 +237,7 @@ class SearchServiceTest {
             listed.add(dir);
             String name = dir.getFileName() == null ? "" : dir.getFileName().toString();
             if (name.equals("denied")) {
-                throw new ListingException(ListingException.Kind.ACCESS_DENIED, "アクセスが拒否されました");
+                throw new ListingException(ListingException.Kind.ACCESS_DENIED, "Access denied");
             }
             List<FileEntry> entries = switch (name) {
                 case "sub" -> List.of(file("hit-sub.txt"), file("other.txt"));

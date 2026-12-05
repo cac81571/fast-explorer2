@@ -379,7 +379,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         JMenuItem about = new JMenuItem(Messages.MENU_ABOUT);
         about.addActionListener(e -> JOptionPane.showMessageDialog(
                 this,
-                Messages.APP_NAME + " 1.0.0\n" + Messages.SUBTITLE + "\nキャッシュ: " + cache.description(),
+                Messages.APP_NAME + " 1.0.0\n" + Messages.SUBTITLE + "\n" + Messages.CACHE_LABEL + cache.description(),
                 Messages.APP_NAME,
                 JOptionPane.INFORMATION_MESSAGE));
         help.add(about);
@@ -678,7 +678,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     }
 
     private static boolean isCtrlDown(ActionEvent event) {
-        return event != null && (event.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) != 0;
+        return event != null && (event.getModifiers() & ActionEvent.CTRL_MASK) != 0;
     }
 
     private void installTableUpKey(JTable fileTable) {
@@ -949,7 +949,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     }
 
     private static String grepStatusLine(GrepResultTab tab) {
-        String base = Messages.TAB_GREP + " · " + tab.model().hitCount() + " 件 · " + tab.elapsed() + " ms";
+        String base = Messages.grepHits(tab.model().hitCount(), tab.elapsed());
         if (!tab.finished()) {
             return Messages.GREPPING + " " + base;
         }
@@ -991,7 +991,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 FlatClientProperties.TABBED_PANE_TAB_CLOSE_TOOLTIPTEXT,
                 Messages.TIP_CLOSE_TAB);
         SearchResultTab tab = new SearchResultTab(tabModel, tabTable, scroll, host, title);
-        // Keep search tabs to the right of 一覧 / インデックス.
+        // Keep search tabs to the right of List / Index.
         tabs.addTab(title, host);
         tabs.setSelectedComponent(host);
         return tab;
@@ -2002,7 +2002,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         excludeExt.setHistory(List.of());
         grepPattern.setHistory(List.of());
         favorites.clearFilterHistory();
-        status.setText("入力履歴を消去しました");
+        status.setText(Messages.HISTORY_CLEARED);
     }
 
     private void openFolderInExplorer(Path path) {
@@ -2127,7 +2127,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             chooser.setDialogTitle(title);
             chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
             if (PathStrings.isWindows()) {
-                chooser.setFileFilter(new FileNameExtensionFilter("実行ファイル (*.exe;*.bat;*.cmd)", "exe", "bat", "cmd"));
+                chooser.setFileFilter(new FileNameExtensionFilter(Messages.EXECUTABLE_FILTER, "exe", "bat", "cmd"));
             }
             String current = field.getText().trim();
             if (!current.isEmpty()) {
@@ -2221,7 +2221,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         fileIo.submit(() -> {
             try {
                 fileCache.clear();
-                SwingUtilities.invokeLater(() -> status.setText("ローカルキャッシュを消去しました"));
+                SwingUtilities.invokeLater(() -> status.setText(Messages.FILE_CACHE_CLEARED));
             } catch (Exception e) {
                 SwingUtilities.invokeLater(() -> showBanner(e.getMessage()));
             }
@@ -2246,10 +2246,9 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         refreshIndex();
         status.setText(switch (record.status()) {
             case RUNNING -> Messages.indexing(record.displayPath(), record.folderCount(), record.fileCount(), record.durationMs());
-            case DONE -> "インデックス完了 · " + record.displayPath() + " · フォルダ " + record.folderCount()
-                    + " · ファイル " + record.fileCount();
-            case CANCELLED -> "インデックスを中止しました · " + record.displayPath();
-            case ERROR -> "インデックスに失敗しました · " + record.message();
+            case DONE -> Messages.indexDone(record.displayPath(), record.folderCount(), record.fileCount());
+            case CANCELLED -> Messages.indexCancelled(record.displayPath());
+            case ERROR -> Messages.indexFailed(record.message());
         });
     }
 

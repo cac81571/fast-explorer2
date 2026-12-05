@@ -105,26 +105,26 @@ public final class ExtensionFilter {
         return extensions.contains(extension);
     }
 
-    /** Short Japanese status fragment, empty when the filter does not narrow results. */
+    /** Short status fragment, empty when the filter does not narrow results. */
     public String describe() {
         if (extensions.isEmpty() && excluded.isEmpty() && includeFolders) {
             return "";
         }
         StringBuilder text = new StringBuilder();
         if (!extensions.isEmpty()) {
-            text.append("拡張子 ").append(String.join(", ", extensions));
+            text.append(com.fastexplorer.Messages.EXT_PREFIX).append(String.join(", ", extensions));
         }
         if (!excluded.isEmpty()) {
             if (!text.isEmpty()) {
                 text.append(" · ");
             }
-            text.append("除外 ").append(String.join(", ", excluded));
+            text.append(com.fastexplorer.Messages.EXCLUDE_PREFIX).append(String.join(", ", excluded));
         }
         if (!includeFolders) {
             if (!text.isEmpty()) {
                 text.append(" · ");
             }
-            text.append("フォルダなし");
+            text.append(com.fastexplorer.Messages.NO_FOLDERS);
         }
         return text.toString();
     }

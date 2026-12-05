@@ -73,7 +73,7 @@ public final class ListingCache implements AutoCloseable {
                 widenTextColumns();
             }
         } catch (SQLException | ClassNotFoundException e) {
-            throw new CacheException("キャッシュ DB を開けません: " + description, e);
+            throw new CacheException("Cannot open cache DB: " + description, e);
         }
     }
 
@@ -86,7 +86,7 @@ public final class ListingCache implements AutoCloseable {
     public static ListingCache inMemory(String name) {
         String safe = name.replaceAll("[^A-Za-z0-9_]", "_");
         String url = "jdbc:h2:mem:" + safe + ";DB_CLOSE_DELAY=-1";
-        return new ListingCache(url, "メモリ");
+        return new ListingCache(url, com.fastexplorer.Messages.MEMORY);
     }
 
     public String description() {
@@ -107,7 +107,7 @@ public final class ListingCache implements AutoCloseable {
                     return Optional.of(new DirectorySnapshot(dirKey, listedAt, complete, loadEntries(dirKey)));
                 }
             } catch (SQLException e) {
-                throw new CacheException("キャッシュの読み取りに失敗しました", e);
+                throw new CacheException("Failed to read cache", e);
             }
         }
     }
@@ -134,7 +134,7 @@ public final class ListingCache implements AutoCloseable {
                 connection.commit();
             } catch (SQLException e) {
                 rollbackQuietly();
-                throw new CacheException("キャッシュの書き込みに失敗しました", e);
+                throw new CacheException("Failed to write cache", e);
             } finally {
                 enableAutoCommit();
             }
@@ -150,7 +150,7 @@ public final class ListingCache implements AutoCloseable {
                 removed += deleteMatching("dir_meta", rootKey, childLike);
                 return removed;
             } catch (SQLException e) {
-                throw new CacheException("キャッシュの削除に失敗しました", e);
+                throw new CacheException("Failed to delete cache", e);
             }
         }
     }
@@ -216,7 +216,7 @@ public final class ListingCache implements AutoCloseable {
                 ps.setInt(index, capped);
                 return readHits(ps, rootKey, null);
             } catch (SQLException e) {
-                throw new CacheException("キャッシュ検索に失敗しました", e);
+                throw new CacheException("Cache search failed", e);
             }
         }
     }
@@ -302,7 +302,7 @@ public final class ListingCache implements AutoCloseable {
                 ps.setInt(index, capped);
                 return readHits(ps, rootKey, effectiveNames);
             } catch (SQLException e) {
-                throw new CacheException("キャッシュ検索に失敗しました", e);
+                throw new CacheException("Cache search failed", e);
             }
         }
     }
@@ -415,7 +415,7 @@ public final class ListingCache implements AutoCloseable {
                     return false;
                 }
             } catch (SQLException e) {
-                throw new CacheException("インデックス情報を読めません", e);
+                throw new CacheException("Cannot read index metadata", e);
             }
         }
     }
@@ -438,7 +438,7 @@ public final class ListingCache implements AutoCloseable {
                     return false;
                 }
             } catch (SQLException e) {
-                throw new CacheException("インデックス情報を読めません", e);
+                throw new CacheException("Cannot read index metadata", e);
             }
         }
     }

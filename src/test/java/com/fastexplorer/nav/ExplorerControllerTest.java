@@ -95,7 +95,7 @@ class ExplorerControllerTest {
         assertEquals(List.of("fresh.txt"), second.names);
         assertEquals(LoadStatus.Origin.FILESYSTEM, second.origin);
         assertEquals("fresh.txt", cache.find(PathStrings.cacheKey(dir)).orElseThrow().entries().get(0).name());
-        assertTrue(second.detail.contains("属性キャッシュ"));
+        assertTrue(second.detail.contains("attr cache"));
     }
 
     @Test
@@ -103,7 +103,7 @@ class ExplorerControllerTest {
         Path dir = Files.createDirectory(temp.resolve("share"));
         cache.replace(PathStrings.cacheKey(dir), List.of(file("old.txt")), 1, true);
         lister = (path, cancelled, deadline) -> {
-            throw new ListingException(ListingException.Kind.ACCESS_DENIED, "アクセスが拒否されました");
+            throw new ListingException(ListingException.Kind.ACCESS_DENIED, "Access denied");
         };
         start(1_000, 5_000);
         controller.open(dir, true, false);
@@ -111,7 +111,7 @@ class ExplorerControllerTest {
         Event error = listener.await(Event.Type.ERROR);
         assertEquals(List.of("old.txt"), listing.names);
         assertTrue(error.keepRows);
-        assertTrue(error.message.contains("アクセスが拒否されました"));
+        assertTrue(error.message.contains("Access denied"));
         assertEquals("old.txt", cache.find(PathStrings.cacheKey(dir)).orElseThrow().entries().get(0).name());
     }
 
@@ -195,7 +195,7 @@ class ExplorerControllerTest {
         Files.writeString(file, "x");
         lister = (path, cancelled, deadline) -> {
             if (path.getFileName() != null && path.getFileName().toString().equals("a.txt")) {
-                throw new ListingException(ListingException.Kind.NOT_DIRECTORY, "フォルダではありません");
+                throw new ListingException(ListingException.Kind.NOT_DIRECTORY, "Not a folder");
             }
             return new ListResult(List.of(file("a.txt"), dir("sub")), true, 0, 1);
         };
@@ -225,7 +225,7 @@ class ExplorerControllerTest {
         controller.open(dir, true, true);
         assertTrue((System.nanoTime() - started) / 1_000_000L < 1_000);
         Event error = listener.await(Event.Type.ERROR);
-        assertTrue(error.message.contains("タイムアウト"));
+        assertTrue(error.message.contains("Timed out"));
         assertFalse(error.keepRows);
     }
 

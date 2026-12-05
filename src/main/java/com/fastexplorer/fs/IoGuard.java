@@ -32,7 +32,7 @@ public final class IoGuard {
             while (true) {
                 if (cancelled.getAsBoolean()) {
                     future.cancel(true);
-                    throw new ListingException(ListingException.Kind.CANCELLED, "中止しました");
+                    throw new ListingException(ListingException.Kind.CANCELLED, Messages.CANCELLED);
                 }
                 long remain = deadline - System.currentTimeMillis();
                 if (remain <= 0) {
@@ -50,9 +50,9 @@ public final class IoGuard {
         } catch (InterruptedException e) {
             future.cancel(true);
             Thread.currentThread().interrupt();
-            throw new ListingException(ListingException.Kind.CANCELLED, "中止しました", e);
+            throw new ListingException(ListingException.Kind.CANCELLED, Messages.CANCELLED, e);
         } catch (CancellationException e) {
-            throw new ListingException(ListingException.Kind.CANCELLED, "中止しました", e);
+            throw new ListingException(ListingException.Kind.CANCELLED, Messages.CANCELLED, e);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
             if (cause instanceof ListingException listing) {

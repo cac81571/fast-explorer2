@@ -20,10 +20,10 @@ public final class ExternalEditor {
 
     public static List<String> command(String editor, String filePath) {
         if (!isConfigured(editor)) {
-            throw new IllegalArgumentException("外部エディタが設定されていません");
+            throw new IllegalArgumentException("External editor is not configured");
         }
         if (filePath == null || filePath.isBlank()) {
-            throw new IllegalArgumentException("ファイルパスが空です");
+            throw new IllegalArgumentException("File path is empty");
         }
         List<String> command = new ArrayList<>(2);
         command.add(editor.trim());
@@ -39,7 +39,7 @@ public final class ExternalEditor {
                 || executable.indexOf('/') >= 0
                 || executable.indexOf('\\') >= 0;
         if (looksAbsolute && !Files.isRegularFile(asPath)) {
-            throw new IOException("外部エディタが見つかりません: " + executable);
+            throw new IOException("External editor not found: " + executable);
         }
         new ProcessBuilder(command).start();
     }

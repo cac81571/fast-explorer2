@@ -266,7 +266,7 @@ public final class HistoryField extends JComboBox<String> {
             return;
         }
         JPopupMenu menu = new JPopupMenu();
-        JMenuItem delete = new JMenuItem("この履歴を削除");
+        JMenuItem delete = new JMenuItem(com.fastexplorer.Messages.HISTORY_DELETE_ITEM);
         delete.addActionListener(e -> onDelete.accept(value.toString()));
         menu.add(delete);
         menu.show(list, event.getX(), event.getY());
