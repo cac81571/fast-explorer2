@@ -12,6 +12,9 @@ import java.util.Set;
 
 public final class Theme {
     private static final String[] FONT_CANDIDATES = {
+            "UDEV Gothic",
+            "UDEV Gothic JPDOC",
+            "UDEV Gothic NF",
             "Yu Gothic UI",
             "Meiryo UI",
             "Yu Gothic",
