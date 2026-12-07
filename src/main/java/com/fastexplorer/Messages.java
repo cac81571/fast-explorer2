@@ -126,6 +126,7 @@ public final class Messages {
     public static final String FILE_CACHE_CLEARED = "Local cache cleared";
     public static final String CACHE_LABEL = "Cache: ";
     public static final String HISTORY_DELETE_ITEM = "Remove this history entry";
+    public static final String HISTORY_CLEAR_FIELD = "Clear history";
     public static final String UNNAMED = "Untitled";
 
     public static final String TAB_LIST = "List";

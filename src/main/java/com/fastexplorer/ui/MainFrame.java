@@ -409,6 +409,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         address.setName("address");
         address.setHistory(inputHistory.list(InputHistory.Bucket.PATH));
         address.setOnDelete(value -> deleteHistory(InputHistory.Bucket.PATH, value, address));
+        address.setOnClear(() -> clearFieldHistory(InputHistory.Bucket.PATH, address));
         address.addActionListener(e -> {
             if (suppressAddressNavigate) {
                 return;
@@ -489,6 +490,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         grepPattern.setName("grepPattern");
         grepPattern.setHistory(inputHistory.list(InputHistory.Bucket.GREP));
         grepPattern.setOnDelete(value -> deleteHistory(InputHistory.Bucket.GREP, value, grepPattern));
+        grepPattern.setOnClear(() -> clearFieldHistory(InputHistory.Bucket.GREP, grepPattern));
         grepRegex.setToolTipText(Messages.TIP_GREP_REGEX);
         grepRegex.setOpaque(false);
         grepRegex.setName("grepRegex");
@@ -1494,6 +1496,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         field.setName(name);
         field.setHistory(inputHistory.list(bucket));
         field.setOnDelete(value -> deleteHistory(bucket, value, field));
+        field.setOnClear(() -> clearFieldHistory(bucket, field));
     }
 
     private void rememberPattern(HistoryField field, InputHistory.Bucket bucket) {
@@ -1989,6 +1992,11 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private void deleteHistory(InputHistory.Bucket bucket, String value, HistoryField field) {
         inputHistory.delete(bucket, value);
         field.setHistory(inputHistory.list(bucket));
+    }
+
+    private void clearFieldHistory(InputHistory.Bucket bucket, HistoryField field) {
+        inputHistory.clear(bucket);
+        field.setHistory(List.of());
     }
 
     private void clearInputHistory() {

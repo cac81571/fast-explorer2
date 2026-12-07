@@ -2,6 +2,7 @@ package com.fastexplorer.ui;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
+import javax.accessibility.Accessible;
 import javax.swing.JComboBox;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
@@ -12,6 +13,7 @@ import javax.swing.event.PopupMenuEvent;
 import javax.swing.event.PopupMenuListener;
 import javax.swing.plaf.basic.BasicComboPopup;
 import java.awt.Dimension;
+import java.awt.Point;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -21,7 +23,7 @@ import java.util.function.Consumer;
 
 /**
  * Editable combo whose dropdown is recent input. Autocomplete while typing is off by default.
- * Delete, or a right-click in the popup, removes one entry.
+ * Right-click clears this field's history; Delete or item context menu removes one entry.
  */
 public final class HistoryField extends JComboBox<String> {
     private final JTextField editor;
@@ -33,8 +35,14 @@ public final class HistoryField extends JComboBox<String> {
     private boolean enterCommit;
     /** Set when the dropdown closes after a selection (not on focus-loss alone). */
     private boolean popupCommit;
+    /** Right-click on a popup row; suppresses navigate / editor overwrite. */
+    private boolean historyDeleteGesture;
+    private String textBeforeDeleteGesture;
+    private int caretBeforeDeleteGesture;
     private List<String> history = List.of();
     private Consumer<String> onDelete = value -> {
+    };
+    private Runnable onClear = () -> {
     };
 
     public HistoryField() {
@@ -82,6 +90,19 @@ public final class HistoryField extends JComboBox<String> {
                 }
             }
         });
+        MouseAdapter fieldMenu = new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                showFieldClearMenu(event);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                showFieldClearMenu(event);
+            }
+        };
+        editor.addMouseListener(fieldMenu);
+        addMouseListener(fieldMenu);
         addPopupMenuListener(new PopupMenuListener() {
             @Override
             public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
@@ -90,6 +111,10 @@ public final class HistoryField extends JComboBox<String> {
 
             @Override
             public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
+                if (historyDeleteGesture) {
+                    popupCommit = false;
+                    return;
+                }
                 // Selection commits fire ActionEvent after the popup closes.
                 popupCommit = true;
                 SwingUtilities.invokeLater(() -> popupCommit = false);
@@ -117,6 +142,11 @@ public final class HistoryField extends JComboBox<String> {
     public void setOnDelete(Consumer<String> onDelete) {
         this.onDelete = onDelete == null ? value -> {
         } : onDelete;
+    }
+
+    public void setOnClear(Runnable onClear) {
+        this.onClear = onClear == null ? () -> {
+        } : onClear;
     }
 
     public void setGrowHorizontally(boolean growHorizontally) {
@@ -232,7 +262,8 @@ public final class HistoryField extends JComboBox<String> {
     }
 
     private void hookPopupList() {
-        if (!(getAccessibleContext().getAccessibleChild(0) instanceof BasicComboPopup popup)) {
+        BasicComboPopup popup = findComboPopup();
+        if (popup == null) {
             return;
         }
         JList<?> list = popup.getList();
@@ -243,32 +274,101 @@ public final class HistoryField extends JComboBox<String> {
         list.addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent event) {
-                showDeleteMenu(list, event);
+                if (SwingUtilities.isRightMouseButton(event)) {
+                    beginDeleteGesture();
+                }
+                showListDeleteMenu(list, event);
             }
 
             @Override
             public void mouseReleased(MouseEvent event) {
-                showDeleteMenu(list, event);
+                showListDeleteMenu(list, event);
+                if (SwingUtilities.isRightMouseButton(event)) {
+                    restoreTextAfterDeleteGesture();
+                }
             }
         });
     }
 
-    private void showDeleteMenu(JList<?> list, MouseEvent event) {
+    private BasicComboPopup findComboPopup() {
+        for (int i = 0; i < getAccessibleContext().getAccessibleChildrenCount(); i++) {
+            Accessible child = getAccessibleContext().getAccessibleChild(i);
+            if (child instanceof BasicComboPopup popup) {
+                return popup;
+            }
+        }
+        return null;
+    }
+
+    private void beginDeleteGesture() {
+        historyDeleteGesture = true;
+        textBeforeDeleteGesture = editor.getText();
+        caretBeforeDeleteGesture = editor.getCaretPosition();
+        popupCommit = false;
+    }
+
+    private void restoreTextAfterDeleteGesture() {
+        String restore = textBeforeDeleteGesture;
+        int caret = caretBeforeDeleteGesture;
+        textBeforeDeleteGesture = null;
+        SwingUtilities.invokeLater(() -> {
+            if (restore != null) {
+                adjusting = true;
+                editor.setText(restore);
+                editor.setCaretPosition(Math.min(Math.max(0, caret), editor.getText().length()));
+                adjusting = false;
+            }
+            historyDeleteGesture = false;
+        });
+    }
+
+    private void showListDeleteMenu(JList<?> list, MouseEvent event) {
         if (!event.isPopupTrigger()) {
             return;
         }
         int index = list.locationToIndex(event.getPoint());
+        String item = null;
         if (index >= 0) {
-            list.setSelectedIndex(index);
+            Object value = list.getModel().getElementAt(index);
+            if (value != null) {
+                item = value.toString();
+                list.setSelectedIndex(index);
+            }
         }
-        Object value = list.getSelectedValue();
-        if (value == null) {
+        Point screen = event.getLocationOnScreen();
+        showHistoryMenu(item, screen.x, screen.y);
+    }
+
+    private void showFieldClearMenu(MouseEvent event) {
+        if (!event.isPopupTrigger() || isPopupVisible() || history.isEmpty()) {
             return;
         }
-        JPopupMenu menu = new JPopupMenu();
-        JMenuItem delete = new JMenuItem(com.fastexplorer.Messages.HISTORY_DELETE_ITEM);
-        delete.addActionListener(e -> onDelete.accept(value.toString()));
-        menu.add(delete);
-        menu.show(list, event.getX(), event.getY());
+        Point screen = event.getLocationOnScreen();
+        showHistoryMenu(null, screen.x, screen.y);
+    }
+
+    private void showHistoryMenu(String item, int screenX, int screenY) {
+        if (history.isEmpty() && item == null) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            JPopupMenu menu = new JPopupMenu();
+            if (item != null) {
+                JMenuItem delete = new JMenuItem(com.fastexplorer.Messages.HISTORY_DELETE_ITEM);
+                delete.addActionListener(e -> onDelete.accept(item));
+                menu.add(delete);
+            }
+            if (!history.isEmpty()) {
+                JMenuItem clear = new JMenuItem(com.fastexplorer.Messages.HISTORY_CLEAR_FIELD);
+                clear.addActionListener(e -> onClear.run());
+                menu.add(clear);
+            }
+            if (menu.getComponentCount() == 0) {
+                return;
+            }
+            Point onField = new Point(screenX, screenY);
+            SwingUtilities.convertPointFromScreen(onField, this);
+            menu.show(this, onField.x, onField.y);
+        });
     }
 }

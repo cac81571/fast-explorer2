@@ -242,6 +242,10 @@ public final class FavoritesPanel extends JPanel {
             inputHistory.delete(InputHistory.Bucket.FAVORITES_FILTER, value);
             filter.setHistory(inputHistory.list(InputHistory.Bucket.FAVORITES_FILTER));
         });
+        filter.setOnClear(() -> {
+            inputHistory.clear(InputHistory.Bucket.FAVORITES_FILTER);
+            filter.setHistory(List.of());
+        });
         filter.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent event) {
