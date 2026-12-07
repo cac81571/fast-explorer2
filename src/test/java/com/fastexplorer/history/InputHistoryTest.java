@@ -4,6 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,6 +64,46 @@ class InputHistoryTest {
             assertEquals(List.of(".TXT"), reopened.list(InputHistory.Bucket.EXTENSION));
             reopened.clearAll();
             assertTrue(reopened.list(InputHistory.Bucket.PATH).isEmpty());
+        }
+    }
+
+    @Test
+    void newestStaysFirstAfterReopenEvenWithLegacyNanoTimestamps(@TempDir Path dir) throws Exception {
+        Path database = dir.resolve("legacy-history");
+        String path = database.toAbsolutePath().normalize().toString().replace('\\', '/');
+        String url = "jdbc:h2:file:" + path + ";DB_CLOSE_ON_EXIT=FALSE;AUTO_SERVER=FALSE";
+        Class.forName("org.h2.Driver");
+        try (Connection connection = DriverManager.getConnection(url, "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS input_history (
+                        bucket VARCHAR(32) NOT NULL,
+                        entry_value VARCHAR(4096) NOT NULL,
+                        used_at BIGINT NOT NULL,
+                        PRIMARY KEY (bucket, entry_value)
+                    )
+                    """);
+            try (PreparedStatement insert = connection.prepareStatement(
+                    "INSERT INTO input_history (bucket, entry_value, used_at) VALUES (?, ?, ?)")) {
+                insert.setString(1, InputHistory.Bucket.PATH.name());
+                insert.setString(2, "old-first");
+                insert.setLong(3, 50_000_000_000_000L);
+                insert.executeUpdate();
+                insert.setString(2, "old-second");
+                insert.setLong(3, 40_000_000_000_000L);
+                insert.executeUpdate();
+            }
+        }
+
+        try (InputHistory history = InputHistory.open(database, 50)) {
+            history.remember(InputHistory.Bucket.PATH, "brand-new");
+            assertEquals(List.of("brand-new", "old-first", "old-second"), history.list(InputHistory.Bucket.PATH));
+        }
+        try (InputHistory reopened = InputHistory.open(database, 50)) {
+            reopened.remember(InputHistory.Bucket.PATH, "after-restart");
+            assertEquals(
+                    List.of("after-restart", "brand-new", "old-first", "old-second"),
+                    reopened.list(InputHistory.Bucket.PATH));
         }
     }
 }

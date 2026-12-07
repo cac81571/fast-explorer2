@@ -27,9 +27,20 @@ public final class InputHistory implements AutoCloseable {
             )
             """;
 
+    private static final String META_SCHEMA = """
+            CREATE TABLE IF NOT EXISTS input_history_meta (
+                meta_key VARCHAR(64) NOT NULL PRIMARY KEY,
+                meta_value VARCHAR(256) NOT NULL
+            )
+            """;
+
+    /** Wall-clock millis; nanoTime leftovers from older builds sort above real clock values. */
+    private static final String META_USED_AT_EPOCH_MS = "used_at_epoch_ms";
+
     private final int maxEntries;
     private final Object lock = new Object();
     private Connection connection;
+    private long lastUsedAt;
 
     private InputHistory(String url, int maxEntries) {
         this.maxEntries = Math.max(1, maxEntries);
@@ -38,7 +49,10 @@ public final class InputHistory implements AutoCloseable {
             this.connection = DriverManager.getConnection(url, "sa", "");
             try (Statement statement = connection.createStatement()) {
                 statement.execute(SCHEMA);
+                statement.execute(META_SCHEMA);
             }
+            migrateUsedAtToEpochMillis();
+            this.lastUsedAt = maxUsedAt();
         } catch (SQLException | ClassNotFoundException e) {
             throw new IllegalStateException("Cannot open input history", e);
         }
@@ -79,7 +93,7 @@ public final class InputHistory implements AutoCloseable {
                         "INSERT INTO input_history (bucket, entry_value, used_at) VALUES (?, ?, ?)")) {
                     insert.setString(1, bucket.name());
                     insert.setString(2, trimmed);
-                    insert.setLong(3, System.nanoTime());
+                    insert.setLong(3, nextUsedAt());
                     insert.executeUpdate();
                 }
                 trim(bucket);
@@ -171,6 +185,79 @@ public final class InputHistory implements AutoCloseable {
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Monotonic wall-clock stamp so newest stays first across process restarts.
+     * {@link System#nanoTime()} resets on launch and pushed fresh entries under older rows.
+     */
+    private long nextUsedAt() {
+        long now = System.currentTimeMillis();
+        if (now <= lastUsedAt) {
+            now = lastUsedAt + 1;
+        }
+        lastUsedAt = now;
+        return now;
+    }
+
+    private long maxUsedAt() throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery("SELECT COALESCE(MAX(used_at), 0) FROM input_history")) {
+            return rs.next() ? rs.getLong(1) : 0L;
+        }
+    }
+
+    private void migrateUsedAtToEpochMillis() throws SQLException {
+        if (metaEquals(META_USED_AT_EPOCH_MS, "1")) {
+            return;
+        }
+        connection.setAutoCommit(false);
+        try {
+            long stamp = System.currentTimeMillis();
+            for (Bucket bucket : Bucket.values()) {
+                List<String> values = new ArrayList<>();
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "SELECT entry_value FROM input_history WHERE bucket = ? ORDER BY used_at DESC")) {
+                    ps.setString(1, bucket.name());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            values.add(rs.getString(1));
+                        }
+                    }
+                }
+                try (PreparedStatement update = connection.prepareStatement(
+                        "UPDATE input_history SET used_at = ? WHERE bucket = ? AND entry_value = ?")) {
+                    for (int i = 0; i < values.size(); i++) {
+                        update.setLong(1, stamp - i);
+                        update.setString(2, bucket.name());
+                        update.setString(3, values.get(i));
+                        update.executeUpdate();
+                    }
+                }
+            }
+            try (PreparedStatement upsert = connection.prepareStatement(
+                    "MERGE INTO input_history_meta (meta_key, meta_value) KEY (meta_key) VALUES (?, ?)")) {
+                upsert.setString(1, META_USED_AT_EPOCH_MS);
+                upsert.setString(2, "1");
+                upsert.executeUpdate();
+            }
+            connection.commit();
+        } catch (SQLException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
+    private boolean metaEquals(String key, String expected) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT meta_value FROM input_history_meta WHERE meta_key = ?")) {
+            ps.setString(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && expected.equals(rs.getString(1));
+            }
         }
     }
 
