@@ -47,7 +47,10 @@ import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -129,6 +132,7 @@ public final class FavoritesPanel extends JPanel {
         view.getActionMap().put("delete-favorite", action(this::deleteSelected));
         add(new JScrollPane(view), BorderLayout.CENTER);
         reload();
+        expandAll(new TreePath((DefaultMutableTreeNode) view.getModel().getRoot()));
     }
 
     public void addCurrent(String path) {
@@ -515,13 +519,19 @@ public final class FavoritesPanel extends JPanel {
 
     private void reload() {
         String selected = selectedId();
+        Set<String> expanded = expandedIds();
         DefaultMutableTreeNode root = new DefaultMutableTreeNode("root");
         FavoriteTree shown = tree.filtered(filter.getText());
         for (FavoriteNode node : shown.roots()) {
             root.add(swingNode(node));
         }
         view.setModel(new DefaultTreeModel(root));
-        expandAll(new TreePath(root));
+        String query = filter.getText();
+        if (query != null && !query.isBlank()) {
+            expandAll(new TreePath(root));
+        } else {
+            restoreExpanded(expanded);
+        }
         if (selected != null) {
             select(selected);
         }
@@ -534,6 +544,34 @@ public final class FavoritesPanel extends JPanel {
             swing.add(swingNode(child));
         }
         return swing;
+    }
+
+    private Set<String> expandedIds() {
+        Set<String> ids = new HashSet<>();
+        Enumeration<TreePath> paths = view.getExpandedDescendants(new TreePath(view.getModel().getRoot()));
+        if (paths == null) {
+            return ids;
+        }
+        while (paths.hasMoreElements()) {
+            FavoriteNode node = nodeOf(paths.nextElement());
+            if (node != null) {
+                ids.add(node.id());
+            }
+        }
+        return ids;
+    }
+
+    private void restoreExpanded(Set<String> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        DefaultMutableTreeNode root = (DefaultMutableTreeNode) view.getModel().getRoot();
+        for (String id : ids) {
+            TreePath path = findPath(new TreePath(root), id);
+            if (path != null) {
+                view.expandPath(path);
+            }
+        }
     }
 
     private void expandAll(TreePath path) {
