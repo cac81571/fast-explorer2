@@ -75,8 +75,14 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1721,6 +1727,10 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             readOnly.setToolTipText(Messages.TIP_LOCAL_CACHE_RO);
             readOnly.addActionListener(e -> openLocalCopy(row, true));
             menu.add(readOnly);
+            JMenuItem downloads = new JMenuItem(Messages.COPY_TO_DOWNLOADS);
+            downloads.setToolTipText(Messages.TIP_COPY_TO_DOWNLOADS);
+            downloads.addActionListener(e -> copyToDownloads(row));
+            menu.add(downloads);
         }
         if (row != null) {
             menu.addSeparator();
@@ -2176,7 +2186,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 long size = row.size();
                 long modified = row.modifiedEpochMillis();
                 if (size < 0) {
-                    var attrs = java.nio.file.Files.readAttributes(row.path(), java.nio.file.attribute.BasicFileAttributes.class);
+                    var attrs = Files.readAttributes(row.path(), java.nio.file.attribute.BasicFileAttributes.class);
                     size = attrs.size();
                     modified = attrs.lastModifiedTime().toMillis();
                 }
@@ -2205,6 +2215,117 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 copyRunning = false;
             }
         });
+    }
+
+    private void copyToDownloads(FileRow fallback) {
+        List<FileRow> targets = selectedFiles(fallback);
+        if (targets.isEmpty()) {
+            return;
+        }
+        copyCancel.set(false);
+        copyRunning = true;
+        updateCancelEnabled();
+        status.setText(Messages.copying(targets.get(0).name(), 0, Math.max(0, targets.get(0).size())));
+        fileIo.submit(() -> {
+            Path lastDest = null;
+            int copiedFiles = 0;
+            try {
+                Path downloads = downloadsFolder();
+                Files.createDirectories(downloads);
+                for (FileRow target : targets) {
+                    if (copyCancel.get()) {
+                        throw new CancellationException();
+                    }
+                    String name = target.name();
+                    long size = target.size();
+                    if (size < 0) {
+                        size = Files.size(target.path());
+                    }
+                    long total = Math.max(0, size);
+                    Path dest = uniqueDownloadDest(downloads, name);
+                    Path temp = dest.resolveSibling(dest.getFileName().toString() + ".part-" + UUID.randomUUID());
+                    try {
+                        copyFileWithProgress(target.path(), temp, total, name);
+                        if (copyCancel.get()) {
+                            Files.deleteIfExists(temp);
+                            throw new CancellationException();
+                        }
+                        moveIntoPlace(temp, dest);
+                    } catch (Exception e) {
+                        Files.deleteIfExists(temp);
+                        throw e;
+                    }
+                    lastDest = dest;
+                    copiedFiles++;
+                }
+                Path shown = lastDest;
+                int count = copiedFiles;
+                SwingUtilities.invokeLater(() -> status.setText(
+                        Messages.copiedToDownloads(count, shown == null ? downloads.toString() : shown.toString())));
+            } catch (CancellationException e) {
+                SwingUtilities.invokeLater(() -> status.setText(Messages.COPY_CANCELLED));
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_DOWNLOADS + ": " + detail));
+            } finally {
+                copyRunning = false;
+                SwingUtilities.invokeLater(this::updateCancelEnabled);
+            }
+        });
+    }
+
+    private void copyFileWithProgress(Path source, Path dest, long total, String name) throws IOException {
+        try (InputStream in = Files.newInputStream(source);
+             OutputStream out = Files.newOutputStream(dest)) {
+            byte[] buffer = new byte[256 * 1024];
+            long copied = 0;
+            int read;
+            while ((read = in.read(buffer)) >= 0) {
+                if (copyCancel.get()) {
+                    throw new CancellationException("Copy cancelled");
+                }
+                out.write(buffer, 0, read);
+                copied += read;
+                long progress = copied;
+                SwingUtilities.invokeLater(() -> {
+                    if (copyRunning) {
+                        status.setText(Messages.copying(name, progress, total));
+                    }
+                });
+            }
+        }
+    }
+
+    private static Path downloadsFolder() {
+        return Path.of(System.getProperty("user.home"), "Downloads");
+    }
+
+    private static Path uniqueDownloadDest(Path downloads, String fileName) {
+        Path dest = downloads.resolve(fileName);
+        if (!Files.exists(dest)) {
+            return dest;
+        }
+        String base = fileName;
+        String extension = "";
+        int dot = fileName.lastIndexOf('.');
+        if (dot > 0) {
+            base = fileName.substring(0, dot);
+            extension = fileName.substring(dot);
+        }
+        for (int i = 1; ; i++) {
+            Path candidate = downloads.resolve(base + " (" + i + ")" + extension);
+            if (!Files.exists(candidate)) {
+                return candidate;
+            }
+        }
+    }
+
+    private static void moveIntoPlace(Path temp, Path dest) throws IOException {
+        try {
+            Files.move(temp, dest, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temp, dest, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private void openFileCacheFolder() {
