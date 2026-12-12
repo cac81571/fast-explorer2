@@ -129,6 +129,14 @@ public final class AppConfig {
         return dataDir.resolve("index-meta");
     }
 
+    public Path excelCacheDatabaseFile() {
+        return dataDir.resolve("excel-meta");
+    }
+
+    public Path excelCacheDirectory() {
+        return dataDir.resolve("excelcache");
+    }
+
     public Path fileCacheDirectory() {
         if (fileCacheDir.isBlank()) {
             return dataDir.resolve("filecache");

@@ -16,6 +16,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <flatlaf.version>3.8</flatlaf.version>
         <h2.version>2.5.252</h2.version>
+        <poi.version>5.3.0</poi.version>
         <junit.version>5.11.4</junit.version>
     </properties>
 
@@ -29,6 +30,22 @@
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <version>${h2.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
+        </dependency>
+        <!-- Matches POI's log4j-api and quiets the "no implementation" warning. -->
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
+            <version>2.23.1</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

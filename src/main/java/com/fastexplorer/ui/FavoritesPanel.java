@@ -318,6 +318,8 @@ public final class FavoritesPanel extends JPanel {
     };
     private Consumer<String> indexFolder = path -> {
     };
+    private Consumer<String> excelConvertFolder = path -> {
+    };
 
     public void setCurrentPathSupplier(java.util.function.Supplier<String> supplier) {
         this.currentPathSupplier = supplier;
@@ -331,6 +333,11 @@ public final class FavoritesPanel extends JPanel {
     public void setIndexFolder(Consumer<String> indexFolder) {
         this.indexFolder = indexFolder == null ? path -> {
         } : indexFolder;
+    }
+
+    public void setExcelConvertFolder(Consumer<String> excelConvertFolder) {
+        this.excelConvertFolder = excelConvertFolder == null ? path -> {
+        } : excelConvertFolder;
     }
 
     private void createGroup() {
@@ -464,6 +471,9 @@ public final class FavoritesPanel extends JPanel {
             JMenuItem index = new JMenuItem(Messages.INDEX_BUILD);
             index.addActionListener(e -> indexFolder.accept(target));
             menu.add(index);
+            JMenuItem excel = new JMenuItem(Messages.EXCEL_CONVERT);
+            excel.addActionListener(e -> excelConvertFolder.accept(target));
+            menu.add(excel);
         }
         if (node != null && node.isGroup() && path != null) {
             JMenuItem expandUnder = new JMenuItem(Messages.FAV_EXPAND_UNDER);

@@ -35,6 +35,24 @@ public final class Messages {
     public static final String GREP_TRUNCATED = "Stopped at the result limit";
     public static final String GREP_EMPTY_PATTERN = "Enter text to search for";
     public static final String ERR_RIPGREP = "Could not run ripgrep (rg)";
+    public static final String EXCEL_GREP = "Excel Grep";
+    public static final String TIP_EXCEL_GREP = "Search Excel text cache for the current folder with ripgrep. Enabled when this folder has been converted";
+    public static final String EXCEL_GREPPING = "Excel Grepping…";
+    public static final String EXCEL_GREP_CANCELLED = "Excel Grep cancelled";
+    public static final String EXCEL_GREP_DONE = "Excel Grep done";
+    public static final String EXCEL_GREP_UNAVAILABLE = "Convert this folder to Excel text first (folder right-click → Convert Excel to text)";
+    public static final String EXCEL_CONVERT = "Convert Excel to text";
+    public static final String EXCEL_BUSY = "This path is already being converted";
+    public static final String EXCEL_RECONVERT = "Reconvert";
+    public static final String EXCEL_DELETE_MENU = "Delete Excel cache";
+    public static final String DELETE_EXCEL_CONFIRM = "Delete the Excel text cache for this folder. Local text files are removed; originals are kept.";
+    public static final String EXCEL_FILTER_PLACEHOLDER = "Filter by path";
+    public static final String EXCEL_COL_LAST = "Last converted";
+    public static final String EXCEL_COL_FILES = "Excel files";
+    public static final String OPEN_EXCEL_CACHE_TEXT = "Open local cache";
+    public static final String TIP_OPEN_EXCEL_CACHE_TEXT = "Open the local text cache for this workbook";
+    public static final String COPY_EXCEL_CACHE_DOWNLOADS = "Copy cache to Downloads folder";
+    public static final String TIP_COPY_EXCEL_CACHE_DOWNLOADS = "Copy the local text cache into your Downloads folder";
     public static final String SEARCH_SUBFOLDERS = "Search subfolders";
     public static final String TIP_SEARCH_SUBFOLDERS = "When off, only the current folder is searched";
     public static final String CANCEL = "Cancel";
@@ -110,6 +128,7 @@ public final class Messages {
     public static final String MENU_CLEAR_FILE_CACHE = "Clear local cache";
     public static final String MENU_CLEAR_HISTORY = "Clear input history";
     public static final String MENU_INDEX_CURRENT = "Index this folder";
+    public static final String MENU_EXCEL_CURRENT = "Convert Excel in this folder";
     public static final String MENU_CLOSE_ALL_SEARCH = "Close all search tabs";
     public static final String MENU_SET_EDITOR = "Set external editor…";
     public static final String MENU_SET_RIPGREP = "Set ripgrep path…";
@@ -132,7 +151,9 @@ public final class Messages {
     public static final String TAB_LIST = "List";
     public static final String TAB_SEARCH = "Search";
     public static final String TAB_GREP = "Grep";
+    public static final String TAB_EXCEL_GREP = "Excel Grep";
     public static final String TAB_INDEX = "Index";
+    public static final String TAB_EXCEL_CACHE = "Excel Cache";
     public static final String TIP_CLOSE_TAB = "Close tab";
     public static final String RESULT_FILTER_NAME = "Filter by file name";
     public static final String RESULT_FILTER_CONTENT = "Filter by content";
@@ -314,8 +335,30 @@ public final class Messages {
         return "Index failed · " + message;
     }
 
+    public static String convertingExcel(String path, int folders, int excelFiles, long millis) {
+        return "Converting Excel… " + path + " · " + FOLDERS_WORD + " " + folders
+                + " · Excel " + excelFiles + " · " + millis + " ms";
+    }
+
+    public static String excelConvertDone(String path, int folders, int excelFiles) {
+        return "Excel convert done · " + path + " · " + FOLDERS_WORD + " " + folders
+                + " · Excel " + excelFiles;
+    }
+
+    public static String excelConvertCancelled(String path) {
+        return "Excel convert cancelled · " + path;
+    }
+
+    public static String excelConvertFailed(String message) {
+        return "Excel convert failed · " + message;
+    }
+
     public static String grepHits(int hits, long millis) {
         return TAB_GREP + " · " + hits + " " + HITS_WORD + " · " + millis + " ms";
+    }
+
+    public static String excelGrepHits(int hits, long millis) {
+        return TAB_EXCEL_GREP + " · " + hits + " " + HITS_WORD + " · " + millis + " ms";
     }
 
     public static String scannedFolders(int scanned) {

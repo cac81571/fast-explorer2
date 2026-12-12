@@ -10,6 +10,12 @@ import com.fastexplorer.filecache.FileContentCache;
 import com.fastexplorer.filecache.WindowsExplorer;
 import com.fastexplorer.history.InputHistory;
 import com.fastexplorer.history.StartupFolder;
+import com.fastexplorer.excelcache.ExcelCacheCatalog;
+import com.fastexplorer.excelcache.ExcelCachePaths;
+import com.fastexplorer.excelcache.ExcelCacheRecord;
+import com.fastexplorer.excelcache.ExcelFileRecord;
+import com.fastexplorer.excelcache.ExcelFolderConverter;
+import com.fastexplorer.excelcache.ExcelGrepHit;
 import com.fastexplorer.index.FolderIndexer;
 import com.fastexplorer.index.IndexCatalog;
 import com.fastexplorer.index.IndexRecord;
@@ -130,11 +136,14 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private LoadStatus browseStatus = new LoadStatus(0, 0, LoadStatus.Origin.FILESYSTEM, "");
     private SearchResultTab activeSearch;
     private GrepResultTab activeGrep;
+    private ExcelGrepResultTab activeExcelGrep;
     private ExtensionFilter pendingSearchFilter = ExtensionFilter.all();
     private int searchTabSeq;
     private int grepTabSeq;
+    private int excelGrepTabSeq;
     private boolean searchMode;
     private boolean grepMode;
+    private boolean excelGrepMode;
     private boolean dark;
     private boolean captureScheduled;
     private boolean screenshotSearchStarted;
@@ -148,6 +157,10 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
     private final IndexCatalog indexCatalog;
     private final FolderIndexer indexer;
     private final IndexPanel indexPanel;
+    private final ExcelCacheCatalog excelCatalog;
+    private final ExcelFolderConverter excelConverter;
+    private final ExcelCachePanel excelCachePanel;
+    private final JButton excelGrepButton = new JButton(Messages.EXCEL_GREP);
     private final JTabbedPane tabs = new JTabbedPane();
     private final ExecutorService fileIo = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "fast-explorer-filecache");
@@ -183,6 +196,11 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         this.indexer = new FolderIndexer(new NioDirectoryLister(), cache, indexCatalog);
         this.indexer.setListener(record -> SwingUtilities.invokeLater(() -> onIndexUpdate(record)));
         this.indexPanel = new IndexPanel(this::openIndexedFolder, this::reindexFolder, this::cancelIndex, this::deleteIndex);
+        this.excelCatalog = openExcelCatalog();
+        this.excelConverter = new ExcelFolderConverter(excelCatalog, config.excelCacheDirectory());
+        this.excelConverter.setListener(record -> SwingUtilities.invokeLater(() -> onExcelCacheUpdate(record)));
+        this.excelCachePanel = new ExcelCachePanel(
+                this::openExcelCachedFolder, this::reconvertExcelFolder, this::cancelExcelConvert, this::deleteExcelCache);
         this.openingInitial = screenshotFile == null;
         this.favorites = createFavorites();
         this.split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, favorites, new JScrollPane(table));
@@ -211,6 +229,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         panel.setCurrentPathSupplier(() -> controller.currentPath() == null ? null : controller.currentPath().toString());
         panel.setOpenInExplorer(path -> openFolderInExplorer(PathStrings.parse(path, null)));
         panel.setIndexFolder(this::startIndex);
+        panel.setExcelConvertFolder(this::startExcelConvert);
         if (loadError != null) {
             String message = loadError;
             SwingUtilities.invokeLater(() -> showBanner(message));
@@ -260,12 +279,16 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         configureTable(table, model, "fileTable", false);
         tabs.addTab(Messages.TAB_LIST, wrapFileTableWithNameFilter(table, new JScrollPane(table), "listFilter"));
         tabs.addTab(Messages.TAB_INDEX, indexPanel);
+        tabs.addTab(Messages.TAB_EXCEL_CACHE, excelCachePanel);
         tabs.setName("mainTabs");
         tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TAB_CLOSE_CALLBACK,
                 (IntConsumer) this::closeResultTabAt);
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedComponent() == indexPanel) {
                 refreshIndex();
+            }
+            if (tabs.getSelectedComponent() == excelCachePanel) {
+                refreshExcelCache();
             }
             refreshStatusForSelectedTab();
         });
@@ -282,6 +305,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         });
         split.setRightComponent(tabs);
         refreshIndex();
+        refreshExcelCache();
+        excelGrepButton.setEnabled(false);
         installKeys();
         tuneFields();
         applyBannerColors();
@@ -310,10 +335,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                     running.destroyForcibly();
                 }
                 indexer.shutdown();
+                excelConverter.shutdown();
                 fileIo.shutdownNow();
                 grepIo.shutdownNow();
                 fileCache.close();
                 indexCatalog.close();
+                excelCatalog.close();
                 inputHistory.close();
                 controller.shutdown();
                 cache.close();
@@ -358,6 +385,12 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         JMenuItem refresh = new JMenuItem(Messages.REFRESH);
         refresh.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0));
         refresh.addActionListener(e -> controller.refresh());
+        JMenuItem excelCurrent = new JMenuItem(Messages.MENU_EXCEL_CURRENT);
+        excelCurrent.addActionListener(e -> {
+            if (controller.currentPath() != null) {
+                startExcelConvert(controller.currentPath().toString());
+            }
+        });
         JMenuItem indexCurrent = new JMenuItem(Messages.MENU_INDEX_CURRENT);
         indexCurrent.addActionListener(e -> {
             if (controller.currentPath() != null) {
@@ -370,6 +403,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         darkItem.addActionListener(e -> toggleTheme());
         view.add(refresh);
         view.add(indexCurrent);
+        view.add(excelCurrent);
         view.add(closeAllSearch);
         view.add(darkItem);
 
@@ -514,6 +548,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         });
         JButton grepButton = new JButton(Messages.GREP);
         configureButton(grepButton, Messages.TIP_GREP, e -> startGrep(true, isCtrlDown(e)));
+        configureButton(excelGrepButton, Messages.TIP_EXCEL_GREP, e -> startExcelGrep(true, isCtrlDown(e)));
+        excelGrepButton.setName("excelGrep");
         configureButton(cancelGrep, Messages.TIP_CANCEL_GREP, e -> cancelGrepOnly());
         cancelGrep.setEnabled(false);
         cancelGrep.setName("cancelGrep");
@@ -528,6 +564,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         grepRow.add(grepApplyFilters);
         grepRow.add(Box.createHorizontalStrut(6));
         grepRow.add(grepButton);
+        grepRow.add(Box.createHorizontalStrut(4));
+        grepRow.add(excelGrepButton);
         grepRow.add(Box.createHorizontalStrut(4));
         grepRow.add(cancelGrep);
         grepRow.add(Box.createHorizontalGlue());
@@ -948,10 +986,15 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             status.setText(grepStatusLine(grep));
             return;
         }
-        if (tabs.getSelectedComponent() == indexPanel) {
+        ExcelGrepResultTab excelGrep = selectedExcelGrepTab();
+        if (excelGrep != null) {
+            status.setText(excelGrepStatusLine(excelGrep));
             return;
         }
-        if (!searchMode && !grepMode) {
+        if (tabs.getSelectedComponent() == indexPanel || tabs.getSelectedComponent() == excelCachePanel) {
+            return;
+        }
+        if (!searchMode && !grepMode && !excelGrepMode) {
             renderBrowse();
         }
     }
@@ -965,6 +1008,17 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             return Messages.GREP_DONE + " · " + base + " · " + Messages.GREP_TRUNCATED;
         }
         return Messages.GREP_DONE + " · " + base;
+    }
+
+    private static String excelGrepStatusLine(ExcelGrepResultTab tab) {
+        String base = Messages.excelGrepHits(tab.model().hitCount(), tab.elapsed());
+        if (!tab.finished()) {
+            return Messages.EXCEL_GREPPING + " " + base;
+        }
+        if (tab.truncated()) {
+            return Messages.EXCEL_GREP_DONE + " · " + base + " · " + Messages.GREP_TRUNCATED;
+        }
+        return Messages.EXCEL_GREP_DONE + " · " + base;
     }
 
     private void rerenderAllGrepTabs() {
@@ -1033,6 +1087,15 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 activeGrep = null;
             }
             tabs.removeTabAt(index);
+            return;
+        }
+        ExcelGrepResultTab excelGrep = ExcelGrepResultTab.fromComponent(component);
+        if (excelGrep != null) {
+            cancelExcelGrepIfClosing(excelGrep);
+            if (excelGrep == activeExcelGrep) {
+                activeExcelGrep = null;
+            }
+            tabs.removeTabAt(index);
         }
     }
 
@@ -1045,16 +1108,18 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             updateCancelEnabled();
             cancelled = true;
         }
-        if (grepMode) {
+        if (grepMode || excelGrepMode) {
             cancelGrepProcess();
             cancelled = true;
         }
         activeSearch = null;
         activeGrep = null;
+        activeExcelGrep = null;
         for (int i = tabs.getTabCount() - 1; i >= 0; i--) {
             java.awt.Component component = tabs.getComponentAt(i);
             if (SearchResultTab.fromComponent(component) != null
-                    || GrepResultTab.fromComponent(component) != null) {
+                    || GrepResultTab.fromComponent(component) != null
+                    || ExcelGrepResultTab.fromComponent(component) != null) {
                 tabs.removeTabAt(i);
             }
         }
@@ -1079,7 +1144,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         for (int i = 0; i < tabs.getTabCount(); i++) {
             java.awt.Component component = tabs.getComponentAt(i);
             if (SearchResultTab.fromComponent(component) != null
-                    || GrepResultTab.fromComponent(component) != null) {
+                    || GrepResultTab.fromComponent(component) != null
+                    || ExcelGrepResultTab.fromComponent(component) != null) {
                 hasClosable = true;
                 break;
             }
@@ -1260,7 +1326,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 rememberPattern(excludeExt, InputHistory.Bucket.EXCLUDE_EXTENSION);
             }
         }
-        if (grepMode) {
+        if (grepMode || excelGrepMode) {
             cancelGrepProcess();
         }
         GrepResultTab tab = resolveGrepTab(newTab);
@@ -1364,6 +1430,372 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         });
     }
 
+    private void startExcelGrep(boolean remember, boolean newTab) {
+        String pattern = grepPattern.getText();
+        if (pattern == null || pattern.isBlank()) {
+            showBanner(Messages.GREP_EMPTY_PATTERN);
+            return;
+        }
+        Path root = controller.currentPath();
+        if (root == null) {
+            showBanner(Messages.ERR_BAD_PATH);
+            return;
+        }
+        String pathKey = PathStrings.cacheKey(root);
+        ExcelCacheRecord covering = excelCatalog.findCovering(pathKey, true).orElse(null);
+        if (covering == null) {
+            showBanner(Messages.EXCEL_GREP_UNAVAILABLE);
+            updateExcelGrepEnabled();
+            return;
+        }
+        Path cacheSearchRoot = ExcelCachePaths.resolveDirectory(excelConverter.cacheRoot(), root.toString());
+        if (!Files.isDirectory(cacheSearchRoot)) {
+            // Converted root exists but this subfolder has no mirrored cache dir yet.
+            try {
+                Files.createDirectories(cacheSearchRoot);
+            } catch (IOException ignored) {
+                // rg will simply find nothing if the path is missing.
+            }
+        }
+        if (remember) {
+            inputHistory.remember(InputHistory.Bucket.GREP, pattern);
+            grepPattern.setHistory(inputHistory.list(InputHistory.Bucket.GREP));
+        }
+        if (grepMode || excelGrepMode) {
+            cancelGrepProcess();
+        }
+        ExcelGrepResultTab tab = resolveExcelGrepTab(newTab);
+        activeExcelGrep = tab;
+        tab.reset(root, pattern.trim(), true);
+        grepCancel.set(false);
+        excelGrepMode = true;
+        grepMode = false;
+        updateCancelEnabled();
+        status.setText(Messages.EXCEL_GREPPING);
+        RipgrepRunner.Options options = new RipgrepRunner.Options(
+                config.ripgrepPath(),
+                pattern.trim(),
+                grepRegex.isSelected(),
+                cacheSearchRoot,
+                searchSubfolders.isSelected(),
+                List.of("txt"),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                config.settings().searchMaxResults());
+        long started = System.currentTimeMillis();
+        ExcelGrepResultTab jobTab = tab;
+        Path cacheRoot = excelConverter.cacheRoot();
+        java.util.List<ExcelGrepHit> batch = new java.util.ArrayList<>();
+        Object batchLock = new Object();
+        javax.swing.Timer flush = new javax.swing.Timer(120, e -> {
+            java.util.List<ExcelGrepHit> snapshot;
+            synchronized (batchLock) {
+                if (batch.isEmpty()) {
+                    return;
+                }
+                snapshot = new java.util.ArrayList<>(batch);
+                batch.clear();
+            }
+            if (activeExcelGrep == jobTab) {
+                jobTab.addHits(snapshot);
+                if (selectedExcelGrepTab() == jobTab) {
+                    status.setText(excelGrepStatusLine(jobTab));
+                }
+            }
+        });
+        flush.start();
+        grepIo.submit(() -> {
+            try {
+                boolean truncated = RipgrepRunner.run(
+                        options,
+                        grepCancel::get,
+                        hit -> {
+                            ExcelGrepHit mapped = mapExcelHit(cacheRoot, hit);
+                            synchronized (batchLock) {
+                                batch.add(mapped);
+                            }
+                        },
+                        grepProcess);
+                long elapsed = System.currentTimeMillis() - started;
+                SwingUtilities.invokeLater(() -> {
+                    flush.stop();
+                    java.util.List<ExcelGrepHit> rest;
+                    synchronized (batchLock) {
+                        rest = new java.util.ArrayList<>(batch);
+                        batch.clear();
+                    }
+                    if (activeExcelGrep == jobTab) {
+                        if (!rest.isEmpty()) {
+                            jobTab.addHits(rest);
+                        }
+                        jobTab.complete(elapsed, truncated);
+                        excelGrepMode = false;
+                        grepProcess[0] = null;
+                        updateCancelEnabled();
+                        if (selectedExcelGrepTab() == jobTab) {
+                            status.setText(excelGrepStatusLine(jobTab));
+                        }
+                    }
+                });
+            } catch (CancellationException e) {
+                long elapsed = System.currentTimeMillis() - started;
+                SwingUtilities.invokeLater(() -> {
+                    flush.stop();
+                    if (activeExcelGrep == jobTab) {
+                        jobTab.complete(elapsed, false);
+                        excelGrepMode = false;
+                        grepProcess[0] = null;
+                        updateCancelEnabled();
+                        status.setText(Messages.EXCEL_GREP_CANCELLED);
+                    }
+                });
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> {
+                    flush.stop();
+                    excelGrepMode = false;
+                    grepProcess[0] = null;
+                    updateCancelEnabled();
+                    showBanner(Messages.ERR_RIPGREP + ": " + detail);
+                });
+            }
+        });
+    }
+
+    private ExcelGrepHit mapExcelHit(Path cacheRoot, GrepHit hit) {
+        Path cachePath = hit.path();
+        Path original = null;
+        try {
+            String textRel = ExcelCachePaths.relativeKey(cacheRoot, cachePath);
+            ExcelFileRecord mapped = excelCatalog.findByTextRel(textRel).orElse(null);
+            if (mapped != null) {
+                original = PathStrings.fromCacheKey(mapped.sourceKey());
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to cache path only.
+        }
+        return new ExcelGrepHit(original, cachePath, hit.line(), hit.text());
+    }
+
+    private ExcelGrepResultTab selectedExcelGrepTab() {
+        return ExcelGrepResultTab.fromComponent(tabs.getSelectedComponent());
+    }
+
+    private ExcelGrepResultTab openNewExcelGrepTab() {
+        excelGrepTabSeq++;
+        String title = Messages.TAB_EXCEL_GREP + " " + excelGrepTabSeq;
+        ExcelGrepTableModel tabModel = new ExcelGrepTableModel();
+        JTable tabTable = new JTable(tabModel) {
+            @Override
+            public String getToolTipText(MouseEvent event) {
+                int view = rowAtPoint(event.getPoint());
+                if (view < 0) {
+                    return null;
+                }
+                int modelRow = convertRowIndexToModel(view);
+                if (modelRow < 0) {
+                    return null;
+                }
+                ExcelGrepHit hit = tabModel.hitAt(modelRow);
+                Path path = hit.originalPath() != null ? hit.originalPath() : hit.cachePath();
+                return ListedPaths.fullDisplay(path);
+            }
+        };
+        configureExcelGrepTable(tabTable, tabModel, "excelGrepTable-" + excelGrepTabSeq);
+        JScrollPane scroll = new JScrollPane(tabTable);
+        JTextField nameFilter = TabFilterSupport.textField(
+                Messages.RESULT_FILTER_NAME, "excelGrepNameFilter-" + excelGrepTabSeq);
+        nameFilter.setToolTipText(Messages.TIP_RESULT_FILTER_NAME);
+        JTextField contentFilter = TabFilterSupport.textField(
+                Messages.RESULT_FILTER_CONTENT, "excelGrepContentFilter-" + excelGrepTabSeq);
+        contentFilter.setToolTipText(Messages.TIP_RESULT_FILTER_CONTENT);
+        Runnable apply = () -> TabFilterSupport.applyGrepFilters(
+                tabTable, nameFilter.getText(), contentFilter.getText());
+        TabFilterSupport.onChange(nameFilter, apply);
+        TabFilterSupport.onChange(contentFilter, apply);
+        JComponent host = TabFilterSupport.wrap(TabFilterSupport.bar(nameFilter, contentFilter), scroll);
+        host.putClientProperty(
+                FlatClientProperties.TABBED_PANE_TAB_CLOSE_TOOLTIPTEXT,
+                Messages.TIP_CLOSE_TAB);
+        ExcelGrepResultTab tab = new ExcelGrepResultTab(tabModel, tabTable, scroll, host, title);
+        tabs.addTab(title, host);
+        tabs.setSelectedComponent(host);
+        return tab;
+    }
+
+    private void configureExcelGrepTable(JTable target, ExcelGrepTableModel tableModel, String name) {
+        target.setFillsViewportHeight(true);
+        target.setShowVerticalLines(false);
+        target.setShowHorizontalLines(true);
+        target.setIntercellSpacing(new Dimension(0, 1));
+        target.setRowHeight(28);
+        target.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        target.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
+        target.setName(name);
+        TableRowSorter<ExcelGrepTableModel> sorter = new TableRowSorter<>(tableModel);
+        sorter.setComparator(2, Comparator.comparingInt(value -> (Integer) value));
+        target.setRowSorter(sorter);
+        target.getColumnModel().getColumn(0).setPreferredWidth(220);
+        target.getColumnModel().getColumn(1).setPreferredWidth(280);
+        target.getColumnModel().getColumn(2).setPreferredWidth(60);
+        target.getColumnModel().getColumn(3).setPreferredWidth(480);
+        target.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
+                    openSelectedExcelGrep(target);
+                }
+            }
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                showExcelGrepMenu(e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                showExcelGrepMenu(e);
+            }
+
+            private void showExcelGrepMenu(MouseEvent e) {
+                if (!e.isPopupTrigger()) {
+                    return;
+                }
+                int row = target.rowAtPoint(e.getPoint());
+                if (row >= 0 && !target.isRowSelected(row)) {
+                    target.setRowSelectionInterval(row, row);
+                }
+                ExcelGrepResultTab tab = ExcelGrepResultTab.fromComponent(target);
+                ExcelGrepHit hit = tab == null ? null : tab.selectedHit();
+                if (hit == null && row >= 0) {
+                    int modelRow = target.convertRowIndexToModel(row);
+                    if (modelRow >= 0) {
+                        hit = tableModel.hitAt(modelRow);
+                    }
+                }
+                showExcelGrepContextMenu(target, e.getX(), e.getY(), hit);
+            }
+        });
+        target.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "open-excel-grep-row");
+        target.getActionMap().put("open-excel-grep-row", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                openSelectedExcelGrep(target);
+            }
+        });
+    }
+
+    private void openSelectedExcelGrep(JTable source) {
+        ExcelGrepResultTab tab = ExcelGrepResultTab.fromComponent(source);
+        ExcelGrepHit hit = tab == null ? null : tab.selectedHit();
+        if (hit == null) {
+            return;
+        }
+        if (hit.originalPath() != null) {
+            openPath(hit.originalPath());
+        } else {
+            openPath(hit.cachePath());
+        }
+    }
+
+    private void showExcelGrepContextMenu(java.awt.Component owner, int x, int y, ExcelGrepHit hit) {
+        if (hit == null) {
+            return;
+        }
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem original = new JMenuItem(Messages.OPEN_ORIGINAL);
+        original.setToolTipText(Messages.TIP_OPEN_ORIGINAL);
+        original.setEnabled(hit.originalPath() != null);
+        original.addActionListener(e -> openPath(hit.originalPath()));
+        menu.add(original);
+        JMenuItem cache = new JMenuItem(Messages.OPEN_EXCEL_CACHE_TEXT);
+        cache.setToolTipText(Messages.TIP_OPEN_EXCEL_CACHE_TEXT);
+        cache.addActionListener(e -> openPath(hit.cachePath()));
+        menu.add(cache);
+        JMenuItem downloads = new JMenuItem(Messages.COPY_EXCEL_CACHE_DOWNLOADS);
+        downloads.setToolTipText(Messages.TIP_COPY_EXCEL_CACHE_DOWNLOADS);
+        downloads.addActionListener(e -> copyExcelCacheToDownloads(hit));
+        menu.add(downloads);
+        menu.addSeparator();
+        JMenuItem copyContent = new JMenuItem(Messages.COPY_LINE_CONTENT);
+        String text = hit.text();
+        copyContent.addActionListener(e -> {
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new StringSelection(text), null);
+            status.setText(Messages.copied(1));
+        });
+        menu.add(copyContent);
+        menu.show(owner, x, y);
+    }
+
+    private void openPath(Path path) {
+        if (path == null) {
+            return;
+        }
+        fileIo.submit(() -> {
+            try {
+                if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                    SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_DESKTOP));
+                    return;
+                }
+                Desktop.getDesktop().open(path.toFile());
+                SwingUtilities.invokeLater(() -> status.setText(Messages.OPEN_ORIGINAL + ": " + path));
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_OPEN_FILE + ": " + detail));
+            }
+        });
+    }
+
+    private void copyExcelCacheToDownloads(ExcelGrepHit hit) {
+        if (hit == null || hit.cachePath() == null) {
+            return;
+        }
+        Path source = hit.cachePath();
+        String name = ListedPaths.fileName(source);
+        copyCancel.set(false);
+        copyRunning = true;
+        updateCancelEnabled();
+        status.setText(Messages.copying(name, 0, 0));
+        fileIo.submit(() -> {
+            try {
+                Path downloads = downloadsFolder();
+                Files.createDirectories(downloads);
+                long size = Files.size(source);
+                Path dest = uniqueDownloadDest(downloads, name);
+                Path temp = dest.resolveSibling(dest.getFileName().toString() + ".part-" + UUID.randomUUID());
+                try {
+                    copyFileWithProgress(source, temp, size, name);
+                    if (copyCancel.get()) {
+                        throw new CancellationException();
+                    }
+                    try {
+                        Files.move(temp, dest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException e) {
+                        Files.move(temp, dest, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.deleteIfExists(temp);
+                }
+                Path finalDest = dest;
+                SwingUtilities.invokeLater(() -> status.setText(Messages.copiedToDownloads(1, finalDest.toString())));
+            } catch (CancellationException e) {
+                SwingUtilities.invokeLater(() -> status.setText(Messages.COPY_CANCELLED));
+            } catch (Exception e) {
+                String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                SwingUtilities.invokeLater(() -> showBanner(Messages.ERR_DOWNLOADS + ": " + detail));
+            } finally {
+                copyRunning = false;
+                SwingUtilities.invokeLater(this::updateCancelEnabled);
+            }
+        });
+    }
+
     private void cancelGrepProcess() {
         grepCancel.set(true);
         Process process = grepProcess[0];
@@ -1371,20 +1803,23 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             process.destroyForcibly();
         }
         grepMode = false;
+        excelGrepMode = false;
     }
 
     private void cancelGrepOnly() {
-        if (!grepMode) {
+        if (!grepMode && !excelGrepMode) {
             return;
         }
+        boolean wasExcel = excelGrepMode;
         cancelGrepProcess();
         updateCancelEnabled();
-        status.setText(Messages.GREP_CANCELLED);
+        status.setText(wasExcel ? Messages.EXCEL_GREP_CANCELLED : Messages.GREP_CANCELLED);
     }
 
     private void updateCancelEnabled() {
-        cancelSearch.setEnabled(indexer.hasRunning() || searchMode || copyRunning || grepMode);
-        cancelGrep.setEnabled(grepMode);
+        cancelSearch.setEnabled(indexer.hasRunning() || excelConverter.hasRunning()
+                || searchMode || copyRunning || grepMode || excelGrepMode);
+        cancelGrep.setEnabled(grepMode || excelGrepMode);
     }
 
     private void cancelGrepIfClosing(GrepResultTab tab) {
@@ -1392,6 +1827,14 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             cancelGrepProcess();
             updateCancelEnabled();
             status.setText(Messages.GREP_CANCELLED);
+        }
+    }
+
+    private void cancelExcelGrepIfClosing(ExcelGrepResultTab tab) {
+        if (tab == activeExcelGrep && excelGrepMode) {
+            cancelGrepProcess();
+            updateCancelEnabled();
+            status.setText(Messages.EXCEL_GREP_CANCELLED);
         }
     }
 
@@ -1671,6 +2114,14 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
     }
 
+    private ExcelCacheCatalog openExcelCatalog() {
+        try {
+            return ExcelCacheCatalog.open(config.excelCacheDatabaseFile());
+        } catch (RuntimeException e) {
+            return ExcelCacheCatalog.inMemory("excel-fallback");
+        }
+    }
+
     private void useArrow(JButton button, ArrowIcon.Dir direction, String accessibleName) {
         button.setText("");
         button.setIcon(new ArrowIcon(direction));
@@ -1704,6 +2155,9 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             JMenuItem index = new JMenuItem(Messages.INDEX_BUILD);
             index.addActionListener(e -> startIndex(row.path().toString()));
             menu.add(index);
+            JMenuItem excel = new JMenuItem(Messages.EXCEL_CONVERT);
+            excel.addActionListener(e -> startExcelConvert(row.path().toString()));
+            menu.add(excel);
         }
         if (file) {
             JMenuItem reveal = new JMenuItem(Messages.REVEAL_IN_EXPLORER);
@@ -1951,7 +2405,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             copyCancel.set(true);
             return;
         }
-        if (grepMode) {
+        if (grepMode || excelGrepMode) {
             cancelGrepOnly();
             return;
         }
@@ -1959,6 +2413,9 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         if (searchMode) {
             if (indexer.hasRunning()) {
                 indexer.cancelAll();
+            }
+            if (excelConverter.hasRunning()) {
+                excelConverter.cancelAll();
             }
             // Invalidate first so already-queued UI updates become no-ops, then refresh the listing.
             controller.cancel();
@@ -1979,6 +2436,10 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
         if (indexer.hasRunning()) {
             indexer.cancelAll();
+            return;
+        }
+        if (excelConverter.hasRunning()) {
+            excelConverter.cancelAll();
             return;
         }
         controller.cancelAndReload();
@@ -2414,6 +2875,77 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         refreshIndex();
     }
 
+    private void startExcelConvert(String pathText) {
+        try {
+            Path path = PathStrings.parse(pathText, controller.currentPath());
+            if (!excelConverter.start(path, currentNames())) {
+                status.setText(Messages.EXCEL_BUSY);
+                return;
+            }
+            tabs.setSelectedComponent(excelCachePanel);
+            status.setText(Messages.convertingExcel(path.toString(), 0, 0, 0));
+            updateCancelEnabled();
+            updateExcelGrepEnabled();
+        } catch (RuntimeException e) {
+            showBanner(Messages.ERR_BAD_PATH);
+        }
+    }
+
+    private void onExcelCacheUpdate(ExcelCacheRecord record) {
+        refreshExcelCache();
+        updateExcelGrepEnabled();
+        updateCancelEnabled();
+        status.setText(switch (record.status()) {
+            case RUNNING -> Messages.convertingExcel(
+                    record.displayPath(), record.folderCount(), record.excelCount(), record.durationMs());
+            case DONE -> Messages.excelConvertDone(record.displayPath(), record.folderCount(), record.excelCount());
+            case CANCELLED -> Messages.excelConvertCancelled(record.displayPath());
+            case ERROR -> Messages.excelConvertFailed(record.message());
+        });
+    }
+
+    private void refreshExcelCache() {
+        excelCachePanel.setRecords(excelCatalog.list());
+    }
+
+    private void openExcelCachedFolder(ExcelCacheRecord record) {
+        try {
+            controller.open(PathStrings.parse(record.displayPath(), null), true, false);
+            tabs.setSelectedIndex(0);
+        } catch (RuntimeException e) {
+            showBanner(Messages.ERR_BAD_PATH);
+        }
+    }
+
+    private void reconvertExcelFolder(ExcelCacheRecord record) {
+        startExcelConvert(record.displayPath());
+    }
+
+    private void cancelExcelConvert(ExcelCacheRecord record) {
+        excelConverter.cancel(record.rootKey());
+    }
+
+    private void deleteExcelCache(ExcelCacheRecord record) {
+        int answer = JOptionPane.showConfirmDialog(this, Messages.DELETE_EXCEL_CONFIRM, Messages.TAB_EXCEL_CACHE,
+                JOptionPane.OK_CANCEL_OPTION);
+        if (answer != JOptionPane.OK_OPTION) {
+            return;
+        }
+        excelConverter.cancel(record.rootKey());
+        excelConverter.deleteRoot(record.rootKey());
+        refreshExcelCache();
+        updateExcelGrepEnabled();
+    }
+
+    private void updateExcelGrepEnabled() {
+        Path current = controller.currentPath();
+        boolean enabled = false;
+        if (current != null) {
+            enabled = excelCatalog.findCovering(PathStrings.cacheKey(current), true).isPresent();
+        }
+        excelGrepButton.setEnabled(enabled);
+    }
+
     private static void configureButton(JButton button, String tip, java.awt.event.ActionListener action) {
         button.setToolTipText(tip);
         button.addActionListener(action);
@@ -2447,6 +2979,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         forward.setEnabled(canForward);
         up.setEnabled(canUp);
         setTitle(Messages.APP_NAME + " — " + displayPath);
+        updateExcelGrepEnabled();
     }
 
     @Override
@@ -2634,6 +3167,46 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         }
         for (int i = 0; i < tabs.getTabCount(); i++) {
             if (GrepResultTab.fromComponent(tabs.getComponentAt(i)) == tab) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private ExcelGrepResultTab resolveExcelGrepTab(boolean newTab) {
+        if (!newTab) {
+            ExcelGrepResultTab existing = findReusableExcelGrepTab();
+            if (existing != null) {
+                tabs.setSelectedComponent(existing.tabComponent());
+                return existing;
+            }
+        }
+        return openNewExcelGrepTab();
+    }
+
+    private ExcelGrepResultTab findReusableExcelGrepTab() {
+        if (isExcelGrepTabOpen(activeExcelGrep)) {
+            return activeExcelGrep;
+        }
+        ExcelGrepResultTab selected = selectedExcelGrepTab();
+        if (selected != null) {
+            return selected;
+        }
+        for (int i = tabs.getTabCount() - 1; i >= 0; i--) {
+            ExcelGrepResultTab tab = ExcelGrepResultTab.fromComponent(tabs.getComponentAt(i));
+            if (tab != null) {
+                return tab;
+            }
+        }
+        return null;
+    }
+
+    private boolean isExcelGrepTabOpen(ExcelGrepResultTab tab) {
+        if (tab == null) {
+            return false;
+        }
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            if (ExcelGrepResultTab.fromComponent(tabs.getComponentAt(i)) == tab) {
                 return true;
             }
         }
