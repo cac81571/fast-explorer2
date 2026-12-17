@@ -165,14 +165,12 @@ public final class Messages {
     public static final String OPEN_ORIGINAL = "Open original";
     public static final String OPEN_EXTERNAL_EDITOR = "Open in external editor";
     public static final String OPEN_LOCAL_CACHE = "Open local cache copy";
-    public static final String OPEN_LOCAL_CACHE_RO = "Open local cache copy read-only";
     public static final String COPY_TO_DOWNLOADS = "Copy to Downloads folder";
     public static final String INDEX_BUILD = "Build index";
     public static final String TIP_EXPLORER_WINDOWS = "This action is available on Windows only";
     public static final String TIP_OPEN_ORIGINAL = "Open the file on the server with its associated application";
     public static final String TIP_EXTERNAL_EDITOR = "Open the file on the server with the configured external editor";
     public static final String TIP_LOCAL_CACHE = "Copy the shared file locally and open it. Edits are not written back to the server";
-    public static final String TIP_LOCAL_CACHE_RO = "Open a read-only local copy of the shared file";
     public static final String TIP_COPY_TO_DOWNLOADS = "Copy the selected file(s) into your Downloads folder";
     public static final String START_FALLBACK = "Could not open the previous folder. Showing home.";
     public static final String INDEX_BUSY = "This path is already being indexed";
@@ -290,10 +288,6 @@ public final class Messages {
 
     public static String openedWritable(String path) {
         return "Opened local copy. Edits to this copy are not written back to the server: " + path;
-    }
-
-    public static String openedReadOnly(String path) {
-        return "Opened read-only local copy: " + path;
     }
 
     public static String copiedToDownloads(int count, String path) {

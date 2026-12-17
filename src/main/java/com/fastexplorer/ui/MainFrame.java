@@ -2175,12 +2175,8 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
             menu.add(editor);
             JMenuItem cache = new JMenuItem(Messages.OPEN_LOCAL_CACHE);
             cache.setToolTipText(Messages.TIP_LOCAL_CACHE);
-            cache.addActionListener(e -> openLocalCopy(row, false));
+            cache.addActionListener(e -> openLocalCopy(row));
             menu.add(cache);
-            JMenuItem readOnly = new JMenuItem(Messages.OPEN_LOCAL_CACHE_RO);
-            readOnly.setToolTipText(Messages.TIP_LOCAL_CACHE_RO);
-            readOnly.addActionListener(e -> openLocalCopy(row, true));
-            menu.add(readOnly);
             JMenuItem downloads = new JMenuItem(Messages.COPY_TO_DOWNLOADS);
             downloads.setToolTipText(Messages.TIP_COPY_TO_DOWNLOADS);
             downloads.addActionListener(e -> copyToDownloads(row));
@@ -2633,7 +2629,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         return answer == JOptionPane.OK_OPTION;
     }
 
-    private void openLocalCopy(FileRow row, boolean readOnly) {
+    private void openLocalCopy(FileRow row) {
         if (row == null) {
             return;
         }
@@ -2651,7 +2647,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                     size = attrs.size();
                     modified = attrs.lastModifiedTime().toMillis();
                 }
-                Path local = fileCache.materialize(row.path(), row.path().toString(), size, modified, readOnly,
+                Path local = fileCache.materialize(row.path(), row.path().toString(), size, modified, false,
                         copyCancel::get,
                         (copied, total) -> SwingUtilities.invokeLater(() -> {
                             if (copyRunning) {
@@ -2665,8 +2661,7 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
                 if (java.awt.Desktop.isDesktopSupported()) {
                     java.awt.Desktop.getDesktop().open(local.toFile());
                 }
-                String message = readOnly ? Messages.openedReadOnly(local.toString()) : Messages.openedWritable(local.toString());
-                SwingUtilities.invokeLater(() -> status.setText(message));
+                SwingUtilities.invokeLater(() -> status.setText(Messages.openedWritable(local.toString())));
             } catch (CancellationException e) {
                 SwingUtilities.invokeLater(() -> status.setText(Messages.COPY_CANCELLED));
             } catch (Exception e) {

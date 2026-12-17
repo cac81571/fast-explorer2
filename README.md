@@ -98,7 +98,7 @@ Works on list and search results.
 - Folder: **Open in Explorer**, **Build index**. Same actions on favorite folders
 - File: **Reveal in Explorer** (`explorer.exe /select,"path"`, works on UNC)
 - File: **Open original** with the associated app on the server; **Open in external editor** with the configured editor (Settings → Set external editor)
-- File: **Open local cache copy** / **Open local cache copy read-only**. Copies from the share into `filecache`, then opens with the association. Same size and modified time skips the copy. Writes go to a temp file then replace; nothing is written back to the server. Read-only marks the local file before opening
+- File: **Open local cache copy**. Copies from the share into `filecache`, then opens with the association. Same size and modified time skips the copy. Writes go to a temp file then replace; nothing is written back to the server
 - **Copy path** for full / relative / name / folder path
 - Explorer actions are Windows-only (menu stays, items disabled elsewhere)
 
