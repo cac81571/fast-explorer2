@@ -132,6 +132,12 @@ public final class Messages {
     public static final String MENU_CLOSE_ALL_SEARCH = "Close all search tabs";
     public static final String MENU_SET_EDITOR = "Set external editor…";
     public static final String MENU_SET_RIPGREP = "Set ripgrep path…";
+    public static final String MENU_SET_LIST_FILE_OPEN = "File open on double-click…";
+    public static final String LIST_FILE_OPEN_PROMPT = "When double-clicking or pressing Enter on a file in List / name search:";
+    public static final String LIST_FILE_OPEN_ORIGINAL = "Open original (associated application)";
+    public static final String LIST_FILE_OPEN_EDITOR = "Open in external editor";
+    public static final String LIST_FILE_OPEN_LOCAL_CACHE = "Open local cache copy";
+    public static final String LIST_FILE_OPEN_SAVED = "File open action saved";
     public static final String EDITOR_BROWSE = "Browse…";
     public static final String EDITOR_PROMPT = "External editor executable";
     public static final String EDITOR_HINT = "Example: C:\\Program Files\\Microsoft VS Code\\Code.exe";

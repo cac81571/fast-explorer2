@@ -3,6 +3,7 @@ package com.fastexplorer.ui;
 import com.fastexplorer.Messages;
 import com.fastexplorer.cache.ListingCache;
 import com.fastexplorer.config.AppConfig;
+import com.fastexplorer.config.ListFileOpen;
 import com.fastexplorer.favorites.FavoriteTree;
 import com.fastexplorer.favorites.FavoritesStore;
 import com.fastexplorer.filecache.ExternalEditor;
@@ -39,6 +40,7 @@ import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -51,6 +53,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
@@ -412,8 +415,11 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         setEditor.addActionListener(e -> configureExternalEditor());
         JMenuItem setRipgrep = new JMenuItem(Messages.MENU_SET_RIPGREP);
         setRipgrep.addActionListener(e -> configureRipgrepPath());
+        JMenuItem setListFileOpen = new JMenuItem(Messages.MENU_SET_LIST_FILE_OPEN);
+        setListFileOpen.addActionListener(e -> configureListFileOpen());
         settings.add(setEditor);
         settings.add(setRipgrep);
+        settings.add(setListFileOpen);
 
         JMenu help = new JMenu(Messages.MENU_HELP);
         JMenuItem about = new JMenuItem(Messages.MENU_ABOUT);
@@ -793,7 +799,19 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         if (row == null) {
             return;
         }
-        controller.activate(row.path(), row.kind());
+        if (row.kind() == EntryKind.DIRECTORY || row.kind() == EntryKind.SYMLINK) {
+            controller.activate(row.path(), row.kind());
+            return;
+        }
+        openFileBySetting(row);
+    }
+
+    private void openFileBySetting(FileRow row) {
+        switch (config.listFileOpen()) {
+            case EXTERNAL_EDITOR -> openWithExternalEditor(row);
+            case LOCAL_CACHE -> openLocalCopy(row);
+            case ORIGINAL -> openOriginal(row);
+        }
     }
 
     private JTable activeFileTable() {
@@ -2590,6 +2608,50 @@ public final class MainFrame extends JFrame implements ExplorerController.Listen
         try {
             config.save();
             status.setText(Messages.RIPGREP_SAVED);
+        } catch (IOException e) {
+            showBanner(Messages.ERR_OPEN_FILE + ": " + e.getMessage());
+        }
+    }
+
+    private void configureListFileOpen() {
+        JRadioButton original = new JRadioButton(Messages.LIST_FILE_OPEN_ORIGINAL);
+        JRadioButton editor = new JRadioButton(Messages.LIST_FILE_OPEN_EDITOR);
+        JRadioButton localCache = new JRadioButton(Messages.LIST_FILE_OPEN_LOCAL_CACHE);
+        ButtonGroup group = new ButtonGroup();
+        group.add(original);
+        group.add(editor);
+        group.add(localCache);
+        switch (config.listFileOpen()) {
+            case EXTERNAL_EDITOR -> editor.setSelected(true);
+            case LOCAL_CACHE -> localCache.setSelected(true);
+            case ORIGINAL -> original.setSelected(true);
+        }
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.add(new JLabel(Messages.LIST_FILE_OPEN_PROMPT));
+        panel.add(Box.createVerticalStrut(8));
+        panel.add(original);
+        panel.add(editor);
+        panel.add(localCache);
+        int answer = JOptionPane.showConfirmDialog(
+                this,
+                panel,
+                Messages.MENU_SET_LIST_FILE_OPEN,
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) {
+            return;
+        }
+        ListFileOpen selected = ListFileOpen.ORIGINAL;
+        if (editor.isSelected()) {
+            selected = ListFileOpen.EXTERNAL_EDITOR;
+        } else if (localCache.isSelected()) {
+            selected = ListFileOpen.LOCAL_CACHE;
+        }
+        config.setListFileOpen(selected);
+        try {
+            config.save();
+            status.setText(Messages.LIST_FILE_OPEN_SAVED);
         } catch (IOException e) {
             showBanner(Messages.ERR_OPEN_FILE + ": " + e.getMessage());
         }

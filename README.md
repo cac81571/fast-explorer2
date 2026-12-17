@@ -79,7 +79,7 @@ Open the folder and load it as a Maven project with Extension Pack for Java. Run
 ## Usage
 
 - Enter `\\server\share\folder` or `D:\data` in the address bar and press Enter (relative paths are based on the current folder)
-- Double-click or Enter opens a folder. Files open with the Windows association (`Desktop.open`)
+- Double-click or Enter opens a folder. For files, the action is configurable under **Settings → File open on double-click** (Open original / external editor / local cache copy; default is Open original via `Desktop.open`)
 - Back / Forward / Up (Alt+← / Alt+→ / Alt+↑; Backspace goes up when the list has focus)
 - F5 or Refresh shows the cache then reloads
 - Search filters: Include/Exclude for file, folder, and extension. Separate with commas, spaces, or semicolons (case-insensitive). `*` and `?` are wildcards; otherwise substring match. Empty include means everything. File rules match file names only. Folder rules match folder names on the relative path from the search root (`src/main` matches the whole path segment). Exclude folders such as `node_modules`, `.git`, and `target` are omitted from results and are not entered during search or indexing

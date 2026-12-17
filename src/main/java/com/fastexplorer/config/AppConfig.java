@@ -43,6 +43,7 @@ public final class AppConfig {
     private List<String> excludedDirectories = List.copyOf(NameFilter.DEFAULT_EXCLUDED_DIRECTORIES);
     private String externalEditor = "";
     private String ripgrepPath = "";
+    private ListFileOpen listFileOpen = ListFileOpen.ORIGINAL;
 
     private AppConfig(Path dataDir) {
         this.dataDir = dataDir;
@@ -95,6 +96,7 @@ public final class AppConfig {
             }
             config.externalEditor = properties.getProperty("external.editor", "").trim();
             config.ripgrepPath = properties.getProperty("ripgrep.path", "").trim();
+            config.listFileOpen = ListFileOpen.parse(properties.getProperty("list.file.open", ""));
         } else {
             try {
                 config.save();
@@ -207,6 +209,14 @@ public final class AppConfig {
         this.ripgrepPath = ripgrepPath == null
                 ? ""
                 : ripgrepPath.replace("\r", "").replace("\n", "").trim();
+    }
+
+    public ListFileOpen listFileOpen() {
+        return listFileOpen;
+    }
+
+    public void setListFileOpen(ListFileOpen listFileOpen) {
+        this.listFileOpen = listFileOpen == null ? ListFileOpen.ORIGINAL : listFileOpen;
     }
 
     public String lastPath() {
@@ -328,6 +338,10 @@ public final class AppConfig {
 
                 # ripgrep (rg) executable. Empty uses rg on PATH
                 ripgrep.path=%s
+
+                # List / name-search double-click and Enter for files:
+                # original | external-editor | local-cache
+                list.file.open=%s
                 """.formatted(
                 cacheTtlSeconds,
                 listingTimeoutSeconds,
@@ -347,7 +361,8 @@ public final class AppConfig {
                 grepApplyFilters,
                 String.join(", ", excludedDirectories),
                 escapeProperty(externalEditor),
-                escapeProperty(ripgrepPath));
+                escapeProperty(ripgrepPath),
+                listFileOpen.wire());
         try (Writer writer = Files.newBufferedWriter(configFile, StandardCharsets.UTF_8)) {
             writer.write(text);
         }

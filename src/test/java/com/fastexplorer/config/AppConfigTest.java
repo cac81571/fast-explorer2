@@ -117,4 +117,23 @@ class AppConfigTest {
         AppConfig loaded = AppConfig.load(created.dataDir());
         assertEquals(editor, loaded.externalEditor());
     }
+
+    @Test
+    void listFileOpenDefaultsAndRoundTrips() throws Exception {
+        AppConfig created = AppConfig.load(temp.resolve("list-open"));
+        assertEquals(ListFileOpen.ORIGINAL, created.listFileOpen());
+        created.setListFileOpen(ListFileOpen.LOCAL_CACHE);
+        created.save();
+
+        String raw = Files.readString(created.configFile(), StandardCharsets.UTF_8);
+        assertTrue(raw.contains("list.file.open=local-cache"));
+
+        AppConfig loaded = AppConfig.load(created.dataDir());
+        assertEquals(ListFileOpen.LOCAL_CACHE, loaded.listFileOpen());
+
+        Files.writeString(created.configFile(), """
+                list.file.open=nope
+                """, StandardCharsets.UTF_8);
+        assertEquals(ListFileOpen.ORIGINAL, AppConfig.load(created.dataDir()).listFileOpen());
+    }
 }
